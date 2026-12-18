@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}} · Study · FlowPilot</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="/kit/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* The kit pages' design (static/kit/kit.css): the kit's greys, colour only for state (green / orange / ember; orange also
+   marks Claude's plan), Geist (bundled), 10px / 6px radii, one card per row. */
+@font-face{font-family:"Geist";src:url("/kit/fonts/geist-latin-wght-normal.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+:root{color-scheme:dark;--night:#1B1B1A;--stage:#0F0F0E;--panel:#242422;--graphite:#2B2B29;--line:#393835;--line2:#4A4945;--ash:#5F5E5A;
+--faint:#7D7A73;--muted:#A9A69E;--paper:#ECEBE6;--green:#199E70;--orange:#CF6116;--ember:#D95926;
+--green-t:rgba(25,158,112,.16);--orange-t:rgba(207,97,22,.16);--ember-t:rgba(217,89,38,.16);--r:10px;--r-sm:6px;
+--font:"Geist","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--mono:"Cascadia Mono",Consolas,ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--night);color:var(--paper);font:15px/1.55 var(--font);font-feature-settings:"tnum" 1;-webkit-font-smoothing:antialiased}
+a{color:var(--paper);text-decoration:underline;text-decoration-color:var(--ash);text-underline-offset:3px}a:hover{text-decoration-color:var(--paper)}
+::selection{background:rgba(240,239,236,.22)}
+.wrap{max-width:1240px;margin:0 auto;padding:22px 20px 80px}
+h1{font:600 27px/1.2 var(--font);margin:0 0 4px;letter-spacing:-.015em}
+h2{font:600 20px/1.3 var(--font);letter-spacing:-.01em;margin:34px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font:600 15px/1.35 var(--font);margin:0 0 6px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{background:var(--graphite);color:var(--muted);border-radius:999px;padding:2px 10px;font-size:12.5px}
+.chip b{font-weight:600;color:var(--paper)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin:14px 0}
+.style{border-left:3px solid var(--orange)}
+.style .name{font:600 20px/1.3 var(--font);letter-spacing:-.01em;margin-bottom:4px}
+pre.dna{white-space:pre-wrap;background:var(--night);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:12.5px/1.55 var(--mono);color:var(--paper);margin:8px 0 0}
+.copy{float:right;font:500 12px var(--font);border:1px solid var(--line);background:var(--panel);color:var(--paper);border-radius:var(--r-sm);padding:3px 9px;cursor:pointer}
+.copy:hover{border-color:var(--muted)}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:6px 0;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.strip img{height:180px;border-radius:var(--r-sm);cursor:zoom-in;flex:0 0 auto;background:var(--stage)}
+/* test pictures read as takes: the picture, its caption under it */
+.tests{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:10px}
+.test{background:none;border:0;overflow:hidden}
+.test img,.test video{width:100%;display:block;cursor:zoom-in;background:var(--stage);border-radius:var(--r-sm)}
+.test .t{padding:6px 2px 0;font-size:13px}
+.badge{display:inline-flex;align-items:center;font:500 12px/20px var(--font);border-radius:999px;padding:0 8px;margin-right:4px}
+.b-ok,.b-easy{background:var(--green-t);color:var(--green)}
+.b-warn,.b-medium{background:var(--orange-t);color:var(--orange)}
+.b-bad,.b-hard{background:var(--ember-t);color:var(--ember)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.grid2 .panel{margin:0}
+.char{display:flex;gap:14px;align-items:flex-start}
+.char img{width:96px;border-radius:var(--r-sm);cursor:zoom-in;background:var(--stage)}
+ol.rules{padding-left:20px;margin:0}
+ol.rules li{margin:0 0 8px}
+ol.rules li::marker{color:var(--faint)}
+.scene{margin-top:26px}
+.scene-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.cards{display:grid;grid-template-columns:1fr;gap:14px;margin-top:10px}.cards .card{display:grid;grid-template-columns:minmax(260px,420px) 1fr}@media (max-width:760px){.cards .card{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column}
+.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:var(--stage)}
+.thumbs figure{margin:0;position:relative}
+.thumbs img{width:100%;display:block;aspect-ratio:9/16;object-fit:cover;cursor:zoom-in}
+.thumbs figcaption{position:absolute;left:6px;bottom:6px;font:600 11px/17px var(--font);color:var(--paper);background:rgba(11,11,11,.72);border-radius:4px;padding:0 5px}
+.cbody{padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px}
+.chead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.num{font:600 15px var(--font);letter-spacing:-.005em}
+.vo{background:var(--night);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px}
+.sec b{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:2px}
+.sec p{margin:0}
+.tech{display:flex;flex-wrap:wrap;gap:5px}
+.tech span{font-size:12px;color:var(--muted);background:var(--graphite);border-radius:999px;padding:1px 9px}
+ul.plan{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}
+ul.plan li{background:var(--night);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13.5px}
+ul.plan .k{font-size:12px;font-weight:600;color:var(--orange);margin-right:6px}
+.avoid{border-left:3px solid var(--ember);padding-left:10px;font-size:13.5px}
+.list a{display:block;padding:12px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);margin:8px 0;text-decoration:none;color:var(--paper)}
+.list a:hover{border-color:var(--muted)}
+details summary{cursor:pointer}
+#lb{position:fixed;inset:0;background:rgba(15,15,14,.97);display:none;align-items:center;justify-content:center;z-index:9;cursor:zoom-out}
+#lb img,#lb video{max-width:94vw;max-height:94vh;border-radius:var(--r-sm)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--line);border-radius:10px;border:2px solid var(--night)}::-webkit-scrollbar-track{background:transparent}
+@media (max-width:520px){.cards{grid-template-columns:1fr}.strip img{height:140px}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="muted">loading…</p></div>
+<div id="lb" onclick="this.style.display='none';this.innerHTML=''"></div>
+<script>
+const NAME = "{{NAME}}";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const file = p => `/api/studies/${encodeURIComponent(NAME)}/file?path=${encodeURIComponent(p)}`;
+const tc = t => { t = +t || 0; const m = Math.floor(t / 60); return `${m}:${(t % 60).toFixed(1).padStart(4, "0")}`; };
+const isVid = p => /\.mp4$/i.test(p || "");
+function media(p, cls = "") {
+  if (!p) return "";
+  return isVid(p) ? `<video class="${cls}" src="${file(p)}" muted loop playsinline preload="metadata" onclick="zoom('${esc(p)}')"></video>`
+                  : `<img class="${cls}" src="${file(p)}" loading="lazy" alt="" onclick="zoom('${esc(p)}')">`;
+}
+function zoom(p) {
+  const lb = document.getElementById("lb");
+  lb.innerHTML = isVid(p) ? `<video src="${file(p)}" controls autoplay loop></video>` : `<img src="${file(p)}">`;
+  lb.style.display = "flex";
+}
+function copy(btn) { navigator.clipboard.writeText(btn.nextElementSibling.textContent); btn.textContent = "copied"; setTimeout(() => btn.textContent = "copy", 1200); }
+const badge = (txt, cls) => `<span class="badge ${cls}">${esc(txt)}</span>`;
+
+async function list() {
+  const r = await (await fetch("/api/studies")).json();
+  const rows = (r.studies || []).map(s => `<a href="/studies/${encodeURIComponent(s.name)}"><b>${esc(s.title)}</b><br>
+     <span class="muted small">${esc(s.name)} · ${s.shots} shots · ${esc(s.style)}${s.practice ? " · practice: " + esc(s.practice) : ""}</span></a>`).join("");
+  document.getElementById("app").innerHTML = `<h1>Studies</h1><p class="muted">Reference animations taken apart shot by shot: the art style, how each shot was made, and how to make it on Google Flow.</p>
+     <div class="list">${rows || "<p class='muted'>No studies yet.</p>"}</div>`;
+}
+
+function shotCard(s) {
+  const fr = s.frames || [];
+  const labels = ["first", "middle", "last"];
+  const plan = (s.plan || []).map(p => `<li><span class="k">${esc(p.kind || p.id || "")}</span>${esc(p.text || "")}</li>`).join("");
+  return `<div class="card" id="shot-${s.n}">
+    <div class="thumbs">${fr.map((f, i) => `<figure>${media(f)}<figcaption>${labels[i] || ""}</figcaption></figure>`).join("")}</div>
+    <div class="cbody">
+      <div class="chead"><span class="num">#${s.n} · ${tc(s.t0)} · ${(s.t1 - s.t0).toFixed(1)} s</span>${s.difficulty ? badge(s.difficulty, "b-" + s.difficulty) : ""}</div>
+      ${s.vo ? `<div class="vo">“${esc(s.vo)}”</div>` : ""}
+      ${s.what ? `<div class="sec"><b>What happens</b><p>${esc(s.what)}</p></div>` : ""}
+      ${s.made ? `<div class="sec"><b>How it was made</b><p>${esc(s.made)}</p></div>` : ""}
+      ${(s.techniques || []).length ? `<div class="tech">${s.techniques.map(t => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
+      ${plan ? `<div class="sec"><b>How I would make it</b><ul class="plan">${plan}</ul></div>` : ""}
+      ${s.avoid ? `<div class="avoid"><b class="small">Watch out:</b> ${esc(s.avoid)}</div>` : ""}
+    </div></div>`;
+}
+
+async function study() {
+  const r = await (await fetch(`/api/studies/${encodeURIComponent(NAME)}`)).json();
+  if (!r.success) { document.getElementById("app").innerHTML = `<p><a href="/studies/">← Studies</a></p><p>${esc(r.error)}</p>`; return; }
+  const s = r.study, st = s.art_style || {};
+  document.title = `${s.title} · Study`;
+  const tests = (st.tests || []).map(t => `<div class="test">${media(t.image)}<div class="t">
+      ${badge(t.ok === true ? "matches" : t.ok === false ? "off" : "partly", t.ok === true ? "b-ok" : t.ok === false ? "b-bad" : "b-warn")}
+      <b>${esc(t.kind || "")}</b> ${esc(t.verdict || "")}
+      ${t.prompt ? `<details><summary class="small muted">prompt</summary><pre class="dna">${esc(t.prompt)}</pre></details>` : ""}</div></div>`).join("");
+  const chars = (s.characters || []).map(c => `<div class="panel char">${(c.frames || []).slice(0, 1).map(f => media(f)).join("")}
+      <div><h3>${esc(c.name)}</h3><div class="small">${esc(c.look)}</div></div></div>`).join("");
+  const rules = (s.rules || []).map(([t, x]) => `<li><b>${esc(t)}.</b> ${esc(x)}</li>`).join("");
+  const byN = Object.fromEntries((s.shots || []).map(x => [x.n, x]));
+  const used = new Set();
+  const scenes = (s.scenes || []).map(sc => {
+    const cards = (sc.shots || []).map(n => { used.add(n); return byN[n] ? shotCard(byN[n]) : ""; }).join("");
+    return `<div class="scene"><div class="scene-head"><h3>${esc(sc.title)}</h3><span class="muted small">shots ${esc((sc.shots || []).join(", "))}</span></div>
+      ${sc.summary ? `<p class="small">${esc(sc.summary)}</p>` : ""}<div class="cards">${cards}</div></div>`;
+  }).join("");
+  const rest = (s.shots || []).filter(x => !used.has(x.n));
+  const pr = s.practice || {};
+  const prItems = (pr.items || []).map(t => `<div class="test">${media(t.file)}<div class="t">
+      ${t.ok === undefined ? "" : badge(t.ok ? "good" : "glitch / off", t.ok ? "b-ok" : "b-bad")}<b>${esc(t.label || "")}</b> ${esc(t.note || "")}</div></div>`).join("");
+  document.getElementById("app").innerHTML = `
+    <div class="top"><div><p class="small"><a href="/studies/">← Studies</a></p><h1>${esc(s.title)}</h1>
+      <div class="muted small">${esc(s.video || "")}</div></div></div>
+    <div class="panel style">
+      <div class="muted small">Art style</div><div class="name">${esc(st.name || "")}</div>
+      <p>${esc(st.description || "")}</p>
+      ${(st.traits || []).length ? `<div class="chips">${st.traits.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>` : ""}
+      ${(st.ref_frames || []).length ? `<div class="strip">${st.ref_frames.map(f => media(f)).join("")}</div>` : ""}
+      ${st.dna ? `<div class="sec"><b>The style block for Google Flow</b><button class="copy" onclick="copy(this)">copy</button><pre class="dna">${esc(st.dna)}</pre></div>` : ""}
+      <h3 style="margin-top:14px">Style test on Google Flow</h3>
+      ${st.test_summary ? `<p class="small">${esc(st.test_summary)}</p>` : ""}
+      ${tests ? `<div class="tests">${tests}</div>` : `<p class="muted small">Not tested yet.</p>`}
+    </div>
+    ${s.summary ? `<p>${esc(s.summary)}</p>` : ""}
+    <div class="chips">${(s.stats || []).map(([a, b]) => `<span class="chip"><b>${esc(a)}</b> ${esc(b)}</span>`).join("")}</div>
+    ${s.audio ? `<p class="small"><b>Sound:</b> ${esc(s.audio)}</p>` : ""}
+    ${chars ? `<h2>Characters</h2><div class="grid2">${chars}</div>` : ""}
+    ${rules ? `<h2>How this video is built</h2><div class="panel"><ol class="rules">${rules}</ol></div>` : ""}
+    <h2>Scene by scene</h2>${scenes}${rest.length ? `<div class="cards">${rest.map(shotCard).join("")}</div>` : ""}
+    <h2>Practice</h2>
+    <div class="panel"><div>${badge(pr.status || "not started", pr.status === "done" ? "b-ok" : "b-warn")}
+      ${pr.kit ? ` kit <a href="/kits/${encodeURIComponent(pr.kit)}">${esc(pr.kit)}</a>` : ""}</div>
+      ${pr.summary ? `<p>${esc(pr.summary)}</p>` : ""}
+      ${(pr.notes || []).length ? `<ul class="small">${pr.notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+      ${prItems ? `<div class="tests">${prItems}</div>` : ""}</div>`;
+  document.querySelectorAll(".test video").forEach(v => v.addEventListener("mouseenter", () => v.play()));
+}
+NAME ? study() : list();
+</script>
+</body>
+</html>

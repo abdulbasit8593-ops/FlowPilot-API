@@ -1,0 +1,287 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Flow add menu (2026-12-11)</title>
+<style>
+  body { margin: 0; font: 14px sans-serif; }
+  flow-prompt-box { display: block; padding: 8px; }
+  div.ProseMirror { min-height: 40px; border: 1px solid #888; padding: 4px; white-space: pre-wrap; } /* like ProseMirror */
+  .mobile-overlay { position: fixed; inset: 0; background: #202124; color: #eee; overflow: auto; }
+  .desktop-popover { position: fixed; left: 20px; top: 20px; width: 420px; background: #202124; color: #eee; }
+  button.asset-item, .asset-row { display: block; width: 100%; height: 48px; text-align: left; }
+  .asset-item-active { outline: 2px solid #8ab4f8; }
+  img { width: 32px; height: 32px; }
+</style>
+</head>
+<body class="dark-theme">
+<!--
+  A stand-in for Google Flow's prompt box and its asset picker (the "+" add menu, a Start / End slot's picker and
+  the prompt's "@" menu are one panel), built from the live markup read on 2026-12-11 in the test project f162faf7.
+  Used by tests/unit/test_add_menu_mobile.py.
+
+  Flow draws the panel in one of two layouts:
+    layout "mobile" (a tab narrower than ~840 px; 2026-12-11 FlowPilot's three windows side by side made each tab
+    670 px wide): .cdk-overlay-pane > div.mobile-overlay[role=dialog][aria-label="Add assets to the project"]
+      > flow-mobile-add-menu > .mobile-add-menu-container
+        > flow-mobile-add-menu-header
+          > .mobile-header-row > .project (a .project-selector-loading spinner for a moment, then
+              mat-form-field.project-field > mat-select[aria-label="Select project"] .mat-mdc-select-value)
+                               + button.close-button[aria-label="Close"]
+          > .mobile-header-row > flow-mobile-filter-dropdown (button.filter-trigger "All" / "Images")
+                               + .search-container > input.search-input[aria-label="Search assets"]
+                               + button.upload-button[aria-label="Upload media"] (an icon only: its text is "upload")
+        > .results-area > flow-add-menu-asset-list > cdk-virtual-scroll-viewport[role=listbox]
+          > .asset-item-container > button.asset-item[role=option][aria-selected=false]
+            > flow-add-menu-asset-item > .asset-thumbnail img.asset-thumbnail-image (src .../asb/<token>)
+                                       + .asset-text > span.asset-title + span.type-subtitle ("Image" / "Video")
+      Typing "@" leaves the focus on the page (document.activeElement is <body>); nothing is highlighted; a click on
+      an entry takes it at once and the panel closes (no "Add to prompt"); a real Escape closes it (and an "@" menu
+      takes its "@" back); a scripted Escape on document does nothing; the Close button closes it.
+    layout "desktop": .cdk-overlay-pane > flow-add-menu-popover-content (the 2026-09..12 popover the older code was
+      written for): .header-project-selector mat-select, input.search-input[aria-label="Search assets"] focused when
+      "@" is typed, the first entry highlighted (its row has class asset-item-active, Enter takes it), a click on an
+      entry of the "+" menu takes it, in the "@" menu and a frame slot's picker a click selects it and "Add to prompt"
+      takes it, and a labelled "Upload media" button.
+  Both: without a search only the `recent` newest pictures are listed; the search box filters every picture of the
+  project by title (input events). An "@" mention makes <span class="mention-chip" data-mention-id=<media id>> and
+  attaches the picture (image mode: one more ingredient; frames mode: Start when empty, else End, else it replaces
+  Start), like Flow.
+-->
+<flow-prompt-box>
+  <div id="bar-host"></div>
+  <flow-rich-text-editor>
+    <div class="ProseMirror" contenteditable="true" translate="no"><p><br class="ProseMirror-trailingBreak"></p></div>
+  </flow-rich-text-editor>
+  <button aria-label="Clear prompt" id="clear">close</button>
+  <flow-add-menu><button class="add-menu-trigger" aria-label="Add ingredients to the prompt box" id="plus">add</button></flow-add-menu>
+</flow-prompt-box>
+<div class="cdk-overlay-container" id="overlays"></div>
+<script>
+(() => {
+  const S = {
+    layout: "mobile",
+    mode: "image",                       // image | frames
+    project: "FlowPilot API tests",
+    recent: 4,                           // pictures listed before a search, newest first
+    loadingMs: 250,                      // the mobile project selector's spinner
+    assets: [],                          // [{id, token, title, sub}] newest first
+    ingredients: [],
+    frames: { start: null, end: null },
+    menu: null,                          // {origin: "@" | "+" | "start" | "end", search, active, loading}
+    uploads: [],
+  };
+  const editor = document.querySelector("div.ProseMirror");
+  const barHost = document.getElementById("bar-host");
+  const overlays = document.getElementById("overlays");
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  // ------------------------------------------------------------------ prompt box
+  const chipHtml = (a) => a
+    ? `<flow-image-ingredient-chip><button class="chip-container"><img class="chip-image" src="/asb/${a.token}"></button></flow-image-ingredient-chip>`
+    : "";
+  function renderBar() {
+    if (S.mode === "frames") {
+      const slot = (a, label) => `<div class="frame-trigger">${a ? chipHtml(a) : `<button type="button" class="empty-chip"> ${label} </button>`}</div>`;
+      barHost.innerHTML = `<flow-ingredient-bar class="prompt-ingredient-bar"><div class="ingredient-bar-container">` +
+        slot(S.frames.start, "Start") + `<button aria-label="Swap first and last frames">swap_horiz</button>` +
+        slot(S.frames.end, "End") + `</div></flow-ingredient-bar>`;
+      barHost.querySelectorAll("button.empty-chip").forEach((b) =>
+        b.addEventListener("click", () => openMenu(b.textContent.trim().toLowerCase())));
+    } else if (S.ingredients.length) {
+      barHost.innerHTML = `<flow-ingredient-bar class="prompt-ingredient-bar"><div class="ingredient-bar-container">` +
+        S.ingredients.map((a) => `<flow-ingredient-chip>${chipHtml(a)}</flow-ingredient-chip>`).join("") +
+        `</div></flow-ingredient-bar>`;
+    } else {
+      barHost.innerHTML = "";
+    }
+  }
+  function attach(a, origin) {
+    if (origin === "start" || origin === "end") S.frames[origin] = a;
+    else if (S.mode === "frames") {            // an @ mention in frames mode
+      if (!S.frames.start) S.frames.start = a;
+      else if (!S.frames.end) S.frames.end = a;
+      else S.frames.start = a;
+    } else S.ingredients.push(a);
+    renderBar();
+  }
+
+  // the last "@" typed in the editor: [text node, offset]
+  function lastAt() {
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let hit = null, n;
+    while ((n = walker.nextNode())) {
+      const i = n.nodeValue.lastIndexOf("@");
+      if (i >= 0) hit = [n, i];
+    }
+    return hit;
+  }
+  function caretToEnd() {
+    // after the last text of the last paragraph (never inside a chip: it is not editable)
+    const ps = editor.querySelectorAll("p");
+    const r = document.createRange();
+    r.selectNodeContents(ps.length ? ps[ps.length - 1] : editor);
+    r.collapse(false);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+  function takeBackAt() {
+    const hit = lastAt();
+    if (!hit) return;
+    const [node, i] = hit;
+    node.nodeValue = node.nodeValue.slice(0, i) + node.nodeValue.slice(i + 1);
+  }
+  function insertChip(a) {
+    const hit = lastAt();
+    if (!hit) return;
+    const [node, i] = hit;
+    const after = node.splitText(i);
+    after.nodeValue = after.nodeValue.slice(1);
+    const chip = document.createElement("span");
+    chip.className = "mention-chip";
+    chip.setAttribute("data-mention-id", a.id);
+    chip.setAttribute("data-reference-type", "media");
+    chip.setAttribute("contenteditable", "false");
+    chip.textContent = a.title;
+    node.parentNode.insertBefore(chip, after);
+    node.parentNode.insertBefore(document.createTextNode(" "), after);
+    const br = editor.querySelector(".ProseMirror-trailingBreak");
+    if (br) br.remove();
+  }
+
+  editor.addEventListener("input", (e) => {
+    if (e.data !== "@" || S.menu) return;
+    const hit = lastAt();
+    const before = hit ? hit[0].nodeValue.slice(0, hit[1]) : "";
+    if (before === "" || /\s$/.test(before)) openMenu("@");
+  });
+  document.getElementById("plus").addEventListener("click", () => openMenu("+"));
+  // plus: false takes the "+" off the prompt box (frames mode with both slots set then has only the "@" menu)
+  const plusHost = document.querySelector("flow-add-menu");
+  document.getElementById("clear").addEventListener("click", () => {
+    editor.innerHTML = '<p><br class="ProseMirror-trailingBreak"></p>';
+    S.ingredients = [];
+    S.frames = { start: null, end: null };
+    renderBar();
+  });
+
+  // ------------------------------------------------------------------ the picker
+  function listed() {
+    const m = S.menu;
+    const q = (m.search || "").trim().toLowerCase();
+    let list = S.assets;
+    if (m.origin === "start" || m.origin === "end") list = list.filter((a) => a.sub === "Image");
+    return q ? list.filter((a) => a.title.toLowerCase().includes(q)) : list.slice(0, S.recent);
+  }
+  function entryHtml(a, i) {
+    const inner = `<flow-add-menu-asset-item><div class="asset-thumbnail"><img alt="" class="asset-thumbnail-image" src="/asb/${a.token}"></div>` +
+      `<div class="asset-text"><span dir="auto" class="asset-title">${esc(a.title)}</span><span class="type-subtitle">${a.sub}</span></div></flow-add-menu-asset-item>`;
+    if (S.layout === "mobile") {
+      return `<div class="asset-item-container"><button type="button" role="option" class="asset-item" aria-selected="false" data-i="${i}">${inner}</button></div>`;
+    }
+    return `<div class="asset-row${i === S.menu.active ? " asset-item-active" : ""}" role="option" data-i="${i}">${inner}</div>`;
+  }
+  function renderList() {
+    const pane = overlays.querySelector(".cdk-overlay-pane");
+    if (!pane) return;
+    const box = pane.querySelector(".asset-list-host");
+    const list = listed();
+    box.innerHTML = `<flow-add-menu-asset-list class="asset-list"><cdk-virtual-scroll-viewport role="listbox" aria-label="Asset list" class="cdk-virtual-scroll-viewport asset-list-viewport"><div class="cdk-virtual-scroll-content-wrapper">` +
+      list.map(entryHtml).join("") + `</div></cdk-virtual-scroll-viewport></flow-add-menu-asset-list>`;
+    box.querySelectorAll("[data-i]").forEach((el) => el.addEventListener("click", () => {
+      const a = list[+el.getAttribute("data-i")];
+      // mobile: a click takes the entry; desktop: the "+" menu takes it too, the "@" menu and a frame slot's
+      // picker select it and "Add to prompt" takes it
+      if (S.layout === "mobile" || S.menu.origin === "+") take(a);
+      else { S.menu.active = +el.getAttribute("data-i"); renderList(); }
+    }));
+  }
+  function renderProject() {
+    const host = overlays.querySelector(".project");
+    if (!host) return;
+    host.innerHTML = S.menu.loading
+      ? `<div class="project-selector-loading"><mat-spinner role="progressbar"></mat-spinner></div>`
+      : `<mat-form-field class="mat-mdc-form-field project-field"><mat-select role="combobox" aria-label="Select project" class="mat-mdc-select">` +
+        `<div class="mat-mdc-select-trigger"><div class="mat-mdc-select-value"><span class="mat-mdc-select-value-text"><span class="mat-mdc-select-min-line">${esc(S.project)}</span></span></div></div></mat-select></mat-form-field>`;
+  }
+  function openMenu(origin) {
+    S.menu = { origin, search: "", active: 0, loading: S.layout === "mobile" };
+    const filter = origin === "start" || origin === "end" ? "Images" : "All";
+    const search = `<input type="text" placeholder="Search" aria-label="Search assets" class="search-input">`;
+    if (S.layout === "mobile") {
+      overlays.innerHTML = `<div class="cdk-overlay-popover cdk-overlay-connected-position-bounding-box"><div class="cdk-overlay-pane">` +
+        `<div role="dialog" aria-modal="true" class="mobile-overlay" aria-label="Add assets to the project"><flow-mobile-add-menu><div class="mobile-add-menu-container">` +
+        `<flow-mobile-add-menu-header><div class="mobile-header-row"><div class="project"></div><button aria-label="Close" class="mdc-icon-button close-button"><mat-icon>close</mat-icon></button></div>` +
+        `<div class="mobile-header-row"><flow-mobile-filter-dropdown><button aria-label="Filter by category" class="filter-trigger"><span class="filter-trigger-content"><mat-icon>dashboard</mat-icon><span class="filter-trigger-label">${filter}</span></span></button></flow-mobile-filter-dropdown>` +
+        `<div class="search-container"><mat-icon>search</mat-icon>${search}</div>` +
+        `<button class="mdc-icon-button upload-button" aria-label="Upload media"><mat-icon>upload</mat-icon></button></div></flow-mobile-add-menu-header>` +
+        `<div class="results-area"><div class="asset-list-host"></div></div><flow-media-upload></flow-media-upload></div></flow-mobile-add-menu></div></div></div>`;
+      renderProject();
+      setTimeout(() => { if (S.menu) { S.menu.loading = false; renderProject(); } }, S.loadingMs);
+      overlays.querySelector("button.close-button").addEventListener("click", () => closeMenu(S.menu && S.menu.origin === "@"));
+      if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    } else {
+      overlays.innerHTML = `<div class="cdk-overlay-connected-position-bounding-box"><div class="cdk-overlay-pane"><flow-add-menu-popover-content><div class="desktop-popover">` +
+        `<div class="header-project-selector"><mat-select role="combobox" class="mat-mdc-select"><div class="mat-mdc-select-trigger"><div class="mat-mdc-select-value"><span>${esc(S.project)}</span></div></div></mat-select></div>` +
+        search + `<div class="asset-list-host"></div>` +
+        (origin !== "+" ? `<button class="add-to-prompt">Add to prompt</button>` : "") +
+        `<button class="upload-media"><mat-icon>upload</mat-icon> Upload media</button></div></flow-add-menu-popover-content></div></div>`;
+      const add = overlays.querySelector("button.add-to-prompt");
+      if (add) add.addEventListener("click", () => { const a = listed()[S.menu.active]; if (a) take(a); });
+      if (origin === "@") overlays.querySelector("input.search-input").focus();
+    }
+    const input = overlays.querySelector("input.search-input");
+    input.addEventListener("input", () => { S.menu.search = input.value; S.menu.active = 0; renderList(); });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && S.layout === "desktop") { e.preventDefault(); const a = listed()[S.menu.active]; if (a) take(a); }
+    });
+    overlays.querySelector("button[aria-label='Upload media'], button.upload-media").addEventListener("click", () => {
+      const f = document.createElement("input");
+      f.type = "file";
+      f.multiple = true;
+      f.addEventListener("change", () => {
+        for (const file of f.files) {
+          S.uploads.push(file.name);
+          S.assets.unshift({ id: "up-" + S.uploads.length, token: "UPLOADTOKEN" + S.uploads.length + "x".repeat(24), title: file.name, sub: "Image" });
+        }
+        renderList();
+      });
+      f.click();
+    });
+    renderList();
+  }
+  function closeMenu(takeAtBack) {
+    if (takeAtBack) takeBackAt();
+    overlays.innerHTML = "";
+    S.menu = null;
+  }
+  function take(a) {
+    const origin = S.menu.origin;
+    if (origin === "@") insertChip(a);
+    attach(a, origin);
+    closeMenu(false);
+    if (origin === "@") { editor.focus(); caretToEnd(); }
+  }
+  // like CDK's overlay keyboard dispatcher: a keydown that reaches <body> with keyCode 27 closes the open panel
+  document.body.addEventListener("keydown", (e) => {
+    if (e.keyCode === 27 && S.menu) closeMenu(S.menu.origin === "@");
+  });
+
+  window.__fixture = {
+    state: () => JSON.parse(JSON.stringify({ ...S, menu: S.menu ? { ...S.menu } : null })),
+    set: (patch) => {
+      Object.assign(S, patch);
+      if ("plus" in patch) {
+        if (patch.plus) document.querySelector("flow-prompt-box").appendChild(plusHost);
+        else plusHost.remove();
+      }
+      renderBar();
+    },
+    openMenu,
+    menuOpen: () => !!S.menu,
+    text: () => editor.innerText,
+  };
+  renderBar();
+})();
+</script>
+</body>
+</html>

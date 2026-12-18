@@ -1,0 +1,45 @@
+/* FlowPilot extension popup / side panel: the kit page's design (static/kit/kit.css, revision 3). */
+@font-face { font-family: "Geist"; src: url("fonts/geist-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-style: normal; }
+:root {
+  --night: #1B1B1A; --stage: #0F0F0E; --panel: #242422; --graphite: #2B2B29; --line: #393835; --line2: #4A4945;
+  --ash: #5F5E5A; --faint: #7D7A73; --muted: #A9A69E; --paper: #ECEBE6;
+  --green: #199E70; --orange: #CF6116; --ember: #D95926;
+  --green-t: rgba(25, 158, 112, .16); --orange-t: rgba(207, 97, 22, .16); --ember-t: rgba(217, 89, 38, .16);
+  --font: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --r: 10px; --r-sm: 6px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; width: 360px; min-height: 100%; background: var(--night); color: var(--paper); font: 14px/1.5 var(--font); font-feature-settings: "tnum" 1; -webkit-font-smoothing: antialiased; }
+body.panel { width: auto; }
+.muted { color: var(--muted); } .small { font-size: 12.5px; }
+.c-ok { color: var(--green); } .c-warn { color: var(--orange); } .c-bad { color: var(--ember); }
+.grow { flex: 1; }
+.hd { display: flex; align-items: center; gap: 9px; height: 48px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+.logo { width: 22px; height: 22px; }
+h1 { font: 600 15px/1.2 var(--font); letter-spacing: -.005em; margin: 0; }
+.cat { font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; }
+.live { width: 8px; height: 8px; border-radius: 50%; background: var(--ash); }
+.live.on { background: var(--green); } .live.off { background: var(--ember); }
+main { padding: 12px 14px 14px; display: grid; gap: 10px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
+.card p { margin: 4px 0 0; }
+.row { display: flex; align-items: center; gap: 9px; }
+.row.big b { font-weight: 600; font-size: 15px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ash); flex: none; }
+.dot.on { background: var(--green); box-shadow: 0 0 0 4px var(--green-t); }
+.dot.off { background: var(--ember); box-shadow: 0 0 0 4px var(--ember-t); }
+.tiles { display: grid; gap: 8px; }
+.tile-s { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; display: grid; gap: 1px; }
+.tile-s .tl { font-size: 12px; color: var(--muted); }
+.tile-s .tval { font: 500 16px/1.3 var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-s .tsub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.tval.good { color: var(--green); } .tval.warn { color: var(--orange); } .tval.bad { color: var(--ember); }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn { font: 500 13px var(--font); color: var(--paper); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.btn:hover { border-color: var(--muted); }
+.btn.sm { padding: 3px 9px; font-size: 12.5px; }
+.btn.primary { background: var(--green); border-color: var(--green); color: var(--night); }
+.btn:disabled { opacity: .45; cursor: default; }
+.hint { color: var(--faint); margin: 2px 0 0; }
+:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }

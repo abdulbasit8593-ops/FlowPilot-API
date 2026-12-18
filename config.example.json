@@ -1,0 +1,21 @@
+{
+  "port": 8002,
+  "engine": "extension",
+  "flowUrl": "https://flow.google.com",
+  "chromeProfilePath": "./user_data",
+  "useActualChromeChannel": false,
+  "headless": false,
+  "chromeExtensionPath": null,
+  "dataMode": "auto",
+  "dataDir": "./data",
+  "sharedDataDir": "./data",
+  "testDataDir": "./data-test",
+  "originalAppDir": null,
+  "originalPort": 8001,
+  "takeOverOriginalPort": true,
+  "debugScreenshotsDir": "debug/screenshots",
+  "scenescopeDir": "../SceneScope",
+  "flowMaxConcurrent": 25,
+  "mcpMaxParallel": 25,
+  "mcpPacingSeconds": 8
+}

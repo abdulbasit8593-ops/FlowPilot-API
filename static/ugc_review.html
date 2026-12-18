@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}} · Review</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,300..500,0..1,0" rel="stylesheet">
+<!-- FlowPilot's own design system: every component on this page is one of app.css's (topbar, cards, badges, buttons, tiles,
+     the side inspector, notices, mentions). The few rules below only lay the page out: the document on the left, the viewer on the right. -->
+<link rel="stylesheet" href="/css/app.css">
+<style>
+.rv { --insp-w: clamp(420px, 40vw, 880px); display: grid; height: 100vh;
+  grid-template-columns: minmax(0, 1fr) var(--insp-w); grid-template-rows: var(--topbar) minmax(0, 1fr); grid-template-areas: "top top" "main side"; }
+.rv > .side { width: auto; min-width: 0; }
+.rv-page { max-width: none; }
+.rv-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: var(--s3); background: var(--bg); }
+.rv-stage > .viewer-media { width: auto; height: auto; max-width: 100%; max-height: 100%; }
+.rv-stage > .empty { max-width: 340px; }
+.rv-foot { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3) var(--s4); border-top: 1px solid var(--border); }
+.rv-said { font-size: var(--fs-m); line-height: 1.6; overflow-wrap: anywhere; }
+.rv-said .lead { color: var(--flow); font-weight: 500; }
+.rv-said .ov { color: var(--text-2); text-decoration: underline dotted; text-underline-offset: 3px; }
+.rv .card.focus { border-color: var(--accent); }
+.rv .prompt-editor { min-height: 0; cursor: text; }
+.rv details > summary { cursor: pointer; color: var(--text-3); font-size: var(--fs-s); }
+.rv .tile-grid.mini { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+.rv .frames { grid-template-columns: minmax(0, 1fr); }
+.rv .frame-takes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rv .refs-grid { display: flex; gap: var(--s3); flex-wrap: wrap; }
+.rv .refs-grid .ref { display: flex; flex-direction: column; gap: var(--s1); width: 92px; }
+.rv .refs-grid .tile { aspect-ratio: 1; }
+.rv > .topbar { overflow: hidden; }
+.rv .bshots { grid-template-columns: minmax(0, 1fr); }
+.rv .bshot .said { font-size: var(--fs-m); line-height: 1.5; }
+.rv .bshot .part { display: flex; flex-direction: column; gap: var(--s2); }
+.rv .bshot .part-head { display: flex; gap: var(--s2); align-items: baseline; color: var(--text-3); font-size: var(--fs-s); }
+.rv .bshot .tile-grid.mini { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1000px) {
+  .rv { grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--topbar) 58vh minmax(0, 1fr); grid-template-areas: "top" "side" "main"; }
+  .rv > .side { border-left: none; border-bottom: 1px solid var(--border); }
+  .rv-foot .rv-said { display: none; }
+}
+@media (max-width: 600px) {
+  .rv > .topbar .badge.accent, .rv > .topbar #product { display: none; }
+  .rv-page { padding: var(--s5) var(--s4) var(--s7); }
+}
+</style>
+</head>
+<body>
+<div class="rv" id="rv" data-slug="{{SLUG}}">
+  <header class="topbar">
+    <a class="brand" href="/" title="FlowPilot"><span class="brand-mark">◆</span>FlowPilot</a>
+    <span class="strong truncate" id="title">{{TITLE}}</span>
+    <span class="badge accent">AI UGC + B-Rolls</span><span class="badge flow hidden" id="product"></span>
+    <div class="segmented" id="tabs" role="tablist" aria-label="Track"><button class="btn sm" data-tab="avatar" role="tab">Avatar track</button><button class="btn sm" data-tab="brolls" role="tab">B-rolls</button></div>
+    <span class="spacer"></span>
+    <span class="badge off" id="live" aria-live="polite">loading…</span>
+  </header>
+  <main class="main" id="doc"><div class="page rv-page" id="app"><p class="muted">Loading the kit…</p></div></main>
+  <aside class="side" id="insp" aria-label="Viewer">
+    <div class="side-head">
+      <span class="ic">smart_display</span><span class="t" id="insp-title">Viewer</span><span class="row nowrap" id="insp-badges"></span>
+      <button class="btn xs quiet icon" data-nav="-1" title="Previous line (K)"><span class="ic sm">keyboard_arrow_up</span></button>
+      <button class="btn xs quiet icon" data-nav="1" title="Next line (J)"><span class="ic sm">keyboard_arrow_down</span></button>
+      <button class="btn xs quiet icon" data-full="1" title="Full screen (F)"><span class="ic sm">fullscreen</span></button>
+    </div>
+    <div class="rv-stage" id="insp-stage"><div class="empty">Click a take, a frame or a picture: it plays here, as large as the screen allows.</div></div>
+    <div class="rv-foot" id="insp-foot"></div>
+  </aside>
+</div>
+<div class="toast hidden" id="toast"></div>
+<script>
+(() => {
+const SLUG = document.getElementById('rv').dataset.slug;
+const API = `/api/kits/${encodeURIComponent(SLUG)}`;
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S = null, filter = 'all', focusId = null, busy = false, built = false, builtSecs = '', lastTyped = 0, chain = Promise.resolve();
+let sel = null, shownSrc = null, autoPicked = false;
+let tab = location.hash === '#brolls' ? 'brolls' : 'avatar', B = null, bFilter = 'all';
+const picked = {}, openNote = {}, drafts = {}, sigs = {};
+const STATE = {approved:['Approved','ok'], generated:['To review','warn'], redo:['Redo','bad'], generating:['Generating','accent'], queued:['Queued','accent'],
+               failed:['Failed','bad'], missing:['Not made yet','off'], stale:['Old frame','warn']};
+const media = (mid, thumb) => `${API}/media/${encodeURIComponent(mid)}${thumb ? '?thumb=1' : ''}`;
+const frameFile = id => `${API}/frame/${encodeURIComponent(id)}`;
+const refFile = key => `${API}/ref/${encodeURIComponent(key)}`;
+const clock = iso => iso ? new Date(iso).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
+const worst = fl => (fl || []).some(f => f.level === 'bad') ? 'bad' : (fl || []).some(f => f.level === 'warn') ? 'warn' : (fl || []).length ? '' : 'ok';
+const shownMark = st => st === 'approved' ? 'approve' : st === 'redo' ? 'redo' : '';
+const L = (k, d) => (S && S.page && S.page[k]) || d;          // the kit's PAGE labels (a song animation renames the tracks)
+const lineOf = id => (S.lines || []).find(l => l.id === id);
+const frameOf = id => (S.avatars || []).find(a => a.id === id);
+function stateOf(stage, id){ const x = stage === 'line' ? lineOf(id) : frameOf(id); return x ? x.stage.state : ''; }
+function toast(msg, kind){ const t = $('#toast'); t.textContent = msg; t.className = `toast ${kind || ''}`; clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 4200); }
+
+let loading = false;
+async function load(){
+  if (loading) return;
+  loading = true;
+  try {
+    const r = await fetch(`${API}/state`, {cache:'no-store'});
+    const d = await r.json();
+    if (!d.success) throw new Error(typeof d.error === 'string' ? d.error : JSON.stringify(d.error));
+    S = d;
+    if (tab === 'brolls'){
+      const rb = await fetch(`${API}/brolls`, {cache:'no-store'});
+      const db = await rb.json();
+      if (!db.success) throw new Error(typeof db.error === 'string' ? db.error : JSON.stringify(db.error));
+      B = db;
+    }
+    render();
+    $('#live').textContent = (S.checking ? `checking ${S.checking.media.length} take(s) · ` : '') + 'live ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    $('#live').className = 'badge ' + (S.checking ? 'accent' : 'off');
+  } catch (err) {
+    $('#live').textContent = 'offline: ' + err.message; $('#live').className = 'badge bad';
+    if (!S) $('#app').innerHTML = `<div class="error-box"><span class="ic">error</span><div class="body"><div class="msg">${esc(err.message)}</div></div></div>`;
+  } finally { loading = false; }
+}
+
+// ---------------------------------------------------------------- takes
+function chosenTake(l){
+  const outs = l.outputs || [];
+  if (!outs.length) return null;
+  const p = picked[l.id] && outs.find(o => o.mediaId === picked[l.id]);
+  if (p) return p;
+  const m = S.marks[`line:${l.id}`];
+  if (m && m.mark === 'approve' && m.mediaId) { const o = outs.find(x => x.mediaId === m.mediaId); if (o) return o; }
+  return outs[outs.length - 1];
+}
+function chosenFrame(a){
+  const outs = a.outputs || [], m = S.marks[`avatar:${a.id}`] || {};
+  const mid = picked['AV-' + a.id] || (m.mark === 'approve' && m.mediaId) || (outs.length ? outs[outs.length - 1].mediaId : null);
+  return outs.find(o => o.mediaId === mid) || null;
+}
+const checkingOf = mid => !!(S.checking && S.checking.media.includes(mid));
+function takeLabel(outs, o){ const same = outs.filter(x => x.attempt === o.attempt); return same.length > 1 ? `take ${o.attempt}·${same.indexOf(o) + 1}` : `take ${o.attempt}`; }
+
+// ---------------------------------------------------------------- @ mentions in prompts: Flow's chips, with the picture
+function mentionMap(){
+  const m = {};
+  const base = n => String(n || '').replace(/\.(png|jpe?g|webp|gif)$/i, '');
+  (S.references || []).forEach(r => { m[base(r.flow_name)] = refFile(r.key); });
+  (S.avatars || []).forEach(a => {
+    const t = a.file ? frameFile(a.id) : (() => { const mk = S.marks[`avatar:${a.id}`] || {}; return mk.mark === 'approve' && mk.mediaId ? media(mk.mediaId, true) : ''; })();
+    if (t) m[base(a.flow_name)] = t;
+  });
+  return [m, base];
+}
+function promptHtml(p){
+  const [m, base] = mentionMap();
+  return esc(p).replace(/@\[([^\]\n]{1,200})\](?:\(([0-9a-fA-F-]{36})\))?/g, (_, name) => {
+    const src = m[base(name)];
+    return `<span class="mention">${src ? `<img alt="" src="${esc(src)}">` : '<span class="ic sm">image</span>'}${name}</span>`;
+  }).replace(/\n/g, '<br>');
+}
+const openDetails = new Set();
+const promptBox = (key, label, p) => `<details data-dkey="${esc(key)}" ${openDetails.has(key) ? 'open' : ''}><summary>${esc(label)}</summary><div class="prompt-box"><div class="prompt-editor small">${promptHtml(p)}</div></div></details>`;
+const bClosed = new Set();      // b-roll prompts start open; the ones folded by hand stay folded
+const bPromptBox = (key, label, p) => `<details data-dkey="${esc(key)}" ${bClosed.has(key) ? '' : 'open'}><summary>${esc(label)}</summary><div class="prompt-box"><div class="prompt-editor small">${promptHtml(p)}</div></div></details>`;
+document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.dkey){ const k = d.dataset.dkey;
+  if (/^b(frame|end|video):/.test(k)) { d.open ? bClosed.delete(k) : bClosed.add(k); } else { d.open ? openDetails.add(k) : openDetails.delete(k); } } }, true);
+
+// ---------------------------------------------------------------- header
+function header(){
+  $('#title').textContent = S.title || SLUG;
+  $('.topbar .badge.accent').textContent = L('badge', 'AI UGC + B-Rolls');
+  const tb = $('#tabs [data-tab="avatar"]'), tbb = $('#tabs [data-tab="brolls"]');
+  if (tb) tb.textContent = L('tab_avatar', 'Avatar track'); if (tbb) tbb.textContent = L('tab_brolls', 'B-rolls');
+  if (S.brand){ $('#product').textContent = S.brand.charAt(0).toUpperCase() + S.brand.slice(1); $('#product').classList.remove('hidden'); }
+  if (!$('#counts')) return;
+  const c = {}; (S.lines || []).forEach(l => { c[l.stage.state] = (c[l.stage.state] || 0) + 1; });
+  $('#counts').innerHTML = ['approved','generated','stale','redo','generating','queued','failed','missing'].filter(k => c[k])
+    .map(k => `<span class="badge ${STATE[k][1]}">${c[k]} ${STATE[k][0].toLowerCase()}</span>`).join('');
+  const fl = [['all','All'],['review','To review'],['flagged','Flagged'],['redo','Redo'],['approved','Approved'],['missing','Not made']];
+  const fh = fl.map(([k, t]) => `<button class="btn sm ${filter === k ? 'on' : ''}" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`).join('');
+  if ($('#filters').dataset.html !== fh){ $('#filters').innerHTML = fh; $('#filters').dataset.html = fh; }
+}
+function visible(l){
+  const st = l.stage.state, t = chosenTake(l), fl = t && t.checks ? t.checks.flags || [] : [];
+  return filter === 'all' || (filter === 'review' && (st === 'generated' || st === 'stale')) || (filter === 'redo' && st === 'redo') || (filter === 'approved' && st === 'approved')
+    || (filter === 'missing' && (st === 'missing' || st === 'failed')) || (filter === 'flagged' && fl.some(f => f.level === 'bad' || f.level === 'warn'));
+}
+
+// ---------------------------------------------------------------- pieces of the document
+function noteBox(stage, id){
+  const key = `${stage}:${id}`, m = S.marks[key] || {};
+  if (!openNote[key] && stateOf(stage, id) !== 'redo') return '';
+  const val = key in drafts ? drafts[key] : (m.note || '');
+  return `<div class="field"><textarea class="textarea" rows="2" data-note="${esc(key)}" placeholder="What should change? Claude reads this and makes a new take.">${esc(val)}</textarea>
+    <div class="row"><button class="btn sm danger" data-act="redo" data-stage="${stage}" data-id="${esc(id)}"><span class="ic sm">replay</span>Send redo</button>
+    <button class="btn sm quiet" data-act="note" data-stage="${stage}" data-id="${esc(id)}">Save note only</button></div></div>`;
+}
+const thinkBox = t => t && t.text ? `<div class="notice flow"><span class="ic">psychology</span><div class="body"><div class="small"><b>Claude</b> <span class="faint">${esc(clock(t.at))}</span></div><div class="small" style="white-space:pre-wrap">${esc(t.text)}</div></div></div>` : '';
+const plainNote = (icon, text) => `<div class="notice"><span class="ic">${icon}</span><div class="body small">${text}</div></div>`;
+const isSel = (stage, id, key) => !!sel && sel.stage === stage && sel.id === id && (sel.mid || sel.file || '') === key;
+
+function directionCard(){
+  if (!S.direction) return '';
+  const open = !(S.direction && localGet('rv-dir-closed') === '1');
+  return `<div class="card" id="direction"><div class="card-header"><div class="titles"><div class="card-title"><span class="ic">${esc(L('direction_icon', 'record_voice_over'))}</span>${esc(L('direction_title', 'How she performs'))}</div>
+    <div class="card-subtitle">${esc(L('direction_sub', 'Read from the reference video: every prompt on this page follows it.'))}</div></div>
+    <button class="btn sm quiet" data-dir="1">${open ? 'Hide' : 'Show'}</button></div>
+    ${open ? `<div class="card-body tight">${S.direction.split(/\n+/).map(p => `<p class="small">${esc(p)}</p>`).join('')}</div>` : ''}</div>`;
+}
+function localGet(k){ try { return localStorage.getItem(k); } catch (e) { return null; } }
+function localSet(k, v){ try { localStorage.setItem(k, v); } catch (e) { /* the page works without it */ } }
+
+function refsCard(){
+  const rs = S.references || [];
+  if (!rs.length) return '';
+  return `<div class="card" id="refs"><div class="card-header"><div class="titles"><div class="card-title"><span class="ic">photo_library</span>${esc(L('refs_title', 'Product pictures'))}</div>
+    <div class="card-subtitle">Each goes into the Flow project under its own name, and prompts pick it with @.</div></div></div>
+    <div class="card-body tight"><div class="refs-grid">${rs.map(r => `<div class="ref"><div class="tile ${isSel('ref', r.key, '') ? 'selected' : ''}" data-sel="ref" data-id="${esc(r.key)}" title="${esc(r.file)}"><img loading="lazy" alt="" src="${esc(refFile(r.key))}"></div>
+      <span class="tiny truncate" title="${esc(r.flow_name)}">${esc(r.flow_name)}</span><span class="tiny ${r.in_flow ? 'ok-text' : 'faint'}">${r.in_flow ? 'in Flow' : 'not uploaded yet'}</span></div>`).join('')}</div></div></div>`;
+}
+
+function frameCard(a){
+  const st = a.stage.state, chip = STATE[st] || [st, 'off'];
+  const sub = `In Flow as <code>${esc(a.flow_name)}</code>${a.in_flow ? '' : st === 'approved' ? ' (not uploaded yet)' : ' (once approved)'}${a.refs && a.refs.length ? ` · made from ${a.refs.map(r => '@' + esc(r)).join(', ')}` : ''}`;
+  let body = '';
+  if (a.note) body += plainNote('info', esc(a.note));
+  if (a.file){
+    body += `<div class="tile-grid mini frame-takes"><div class="tile ${isSel('avatar', a.id, 'file') ? 'selected' : ''}" data-sel="avatar" data-id="${esc(a.id)}" data-file="1"><img alt="${esc(a.name)}" src="${frameFile(a.id)}"></div></div>
+      <p class="faint small">Your frame, used as given.</p>`;
+  } else {
+    const outs = a.outputs || [], m = S.marks[`avatar:${a.id}`] || {}, cur = chosenFrame(a);
+    if (outs.length){
+      body += `<div class="tile-grid mini frame-takes">${outs.slice(-8).map(o => `<div class="tile ${isSel('avatar', a.id, o.mediaId) ? 'selected' : ''}" data-sel="avatar" data-id="${esc(a.id)}" data-mid="${esc(o.mediaId)}" role="button" aria-label="${esc(takeLabel(outs, o))}">
+          <img loading="lazy" alt="" src="${media(o.mediaId, true)}"><div class="tile-top"><span class="badge">${esc(takeLabel(outs, o).replace('take ', ''))}</span>${m.mark === 'approve' && m.mediaId === o.mediaId ? '<span class="badge ok" title="approved"><span class="ic">check</span></span>' : ''}</div></div>`).join('')}</div>
+        <div class="row"><button class="btn sm ${st === 'approved' && cur && m.mediaId === cur.mediaId ? 'on' : 'primary'}" data-act="approve" data-stage="avatar" data-id="${esc(a.id)}" data-mid="${esc(cur ? cur.mediaId : '')}" ${cur ? '' : 'disabled'}><span class="ic sm">check</span>${st === 'approved' && cur && m.mediaId === cur.mediaId ? 'Approved' : `Approve ${cur ? esc(takeLabel(outs, cur)) : 'the picked take'}`}</button>${m.mark === 'approve' ? `<button class="btn sm quiet" data-act="unapprove" data-stage="avatar" data-id="${esc(a.id)}">Take back</button>` : ''}
+        <button class="btn sm ${st === 'redo' ? 'danger' : ''}" data-act="redo-open" data-key="avatar:${esc(a.id)}"><span class="ic sm">replay</span>Redo…</button></div>${noteBox('avatar', a.id)}`;
+    } else {
+      body += `<p class="faint small">${st === 'generating' || st === 'queued' ? 'Generating…' : 'Not made yet. Claude makes it from the prompt below: pictures are free, so it makes several takes to pick from.'}</p>`;
+    }
+    body += thinkBox(a.thinking) + promptBox('avatar:' + a.id, 'Prompt', a.prompt || '');
+  }
+  if (a.file) body += thinkBox(a.thinking);
+  return `<div class="card" id="card-avatar-${esc(a.id)}"><div class="card-header"><div class="titles"><div class="card-title">${esc(a.name)} <span class="badge ${chip[1]}">${chip[0]}</span></div>
+    <div class="card-subtitle">${sub}</div></div></div><div class="card-body tight">${body}</div></div>`;
+}
+
+function flagsBlock(t){
+  if (!t) return '';
+  if (checkingOf(t.mediaId)) return '<div class="row"><span class="ic sm spin">progress_activity</span><span class="small muted">Checking what she said…</span></div>';
+  const c = t.checks;
+  if (!c) return '<p class="faint small">Not checked yet: the words are checked a moment after the take lands.</p>';
+  const fl = c.flags || [];
+  const list = fl.length ? fl.map(f => `<div class="row nowrap top"><span class="dot ${f.level === 'bad' ? 'bad' : f.level === 'warn' ? 'warn' : ''}" style="margin-top:7px"></span><span class="small">${esc(f.text)}</span></div>`).join('')
+    : '<div class="row nowrap"><span class="dot ok"></span><span class="small">She says the line as written.</span></div>';
+  const meta = [c.trim_in != null ? `lead-in cut at ${Number(c.trim_in).toFixed(2)} s` : '', c.after_overlap != null ? `review cut skips the repeat to ${Number(c.after_overlap).toFixed(2)} s` : '',
+                c.engine ? `words timed by ${String(c.engine).split(' · ')[0]}` : ''].filter(Boolean).join(' · ');
+  return `<div class="stack xs">${list}</div>${meta ? `<p class="faint tiny">${esc(meta)}</p>` : ''}`;
+}
+
+function lineCard(l){
+  const st = l.stage.state, chip = STATE[st] || [st, 'off'], t = chosenTake(l), outs = l.outputs || [], m = S.marks['line:' + l.id] || {};
+  const band = S.pace_band || [3.3, 4.4];
+  const paceBad = l.pace == null || l.pace > band[1] || (l.pace < band[0] && !l.end);
+  const frames = l.end ? `frames ${esc(l.frame)} → ${esc(l.end)}` : `frame ${esc(l.frame)}`;
+  const sub = `${esc(l.model)} · 1x · ${l.seconds ?? '?'} s · ${frames} · <span class="${paceBad ? 'warn-text' : ''}" title="Syllables a second she needs to fill the clip (this ad: ${band[0]} to ${band[1]})">${l.pace == null ? 'length?' : l.pace + ' syl/s'}</span>`;
+  const text = l.overlap && l.text.startsWith(l.overlap)
+    ? `<span class="ov" title="Repeated from the end of the line before, on purpose">${esc(l.overlap)}</span>${esc(l.text.slice(l.overlap.length))}` : esc(l.text);
+  const tags = [l.end ? `<span class="badge accent"><span class="ic">directions_walk</span>Moves</span>` : '', l.overlap ? '<span class="badge flow">Overlap</span>' : '',
+                l.stage.old_frame && st === 'approved' ? '<span class="badge warn">Old frame</span>' : ''].join('');
+  let body = `<div class="rv-said"><span class="lead">${esc(l.lead)}</span> ${text}</div>`;
+  if (l.move) body += plainNote('directions_walk', `From frame ${esc(l.frame)} to ${esc(l.end)}: ${esc(l.move)}`);
+  if (l.note) body += plainNote('edit_note', 'Plan note: ' + esc(l.note));
+  if (l.extra) body += plainNote('add_comment', "Added to this line's prompt: " + esc(l.extra));
+  if (l.stage.old_frame) body += `<div class="notice warn"><span class="ic">history</span><div class="body small">${st === 'approved' ? 'This approved take was made from an earlier picture of its frame.' : 'This take was made from an earlier picture of its frame: a new take is due.'}</div></div>`;
+  const err = l.stage.error || {};
+  const status = st === 'generating' || st === 'queued' ? `Take ${l.stage.attempt || ''} is ${st} on Omni…` : (l.stage.in_flight ? `A new take is ${l.stage.in_flight}…`
+    : st === 'failed' ? 'The last attempt failed' + (err.msg || err.code ? ': ' + String(err.msg || err.code).replace(/\.+$/, '') : '') + '.'
+    : l.waits ? `Waits: ${l.waits}.` : (!t ? 'Not made yet.' : ''));
+  if (status) body += `<p class="faint small">${esc(status)}</p>`;
+  if (outs.length){
+    body += `<div class="tile-grid mini">${outs.map(o => { const w = o.checks ? worst(o.checks.flags) : null;
+      return `<div class="tile ${t && t.mediaId === o.mediaId ? 'selected' : ''}" data-sel="line" data-id="${esc(l.id)}" data-mid="${esc(o.mediaId)}" role="button" aria-label="Take ${o.attempt}">
+        <img loading="lazy" alt="" src="${media(o.mediaId, true)}"><div class="tile-top"><span class="badge">${w !== null ? `<span class="dot ${w}"></span>` : ''}${o.attempt}${m.mark === 'approve' && m.mediaId === o.mediaId ? ' ✓' : ''}</span></div></div>`; }).join('')}</div>`;
+    body += flagsBlock(t);
+  }
+  body += thinkBox(l.thinking);
+  const canNote = t || st === 'failed' || st === 'redo';
+  body += `<div class="row">${t ? `<button class="btn sm ${st === 'approved' && m.mediaId === t.mediaId ? 'on' : 'primary'}" data-act="approve" data-stage="line" data-id="${esc(l.id)}" data-mid="${esc(t.mediaId)}"><span class="ic sm">check</span>${st === 'approved' && m.mediaId === t.mediaId ? 'Approved' : 'Approve take ' + t.attempt} <span class="faint mono tiny">A</span></button>` : ''}${m.mark === 'approve' ? `<button class="btn sm quiet" data-act="unapprove" data-stage="line" data-id="${esc(l.id)}">Take back</button>` : ''}
+    ${canNote ? `<button class="btn sm ${st === 'redo' ? 'danger' : ''}" data-act="redo-open" data-key="line:${esc(l.id)}"><span class="ic sm">replay</span>${t ? 'Redo…' : 'Note for the next take…'} <span class="faint mono tiny">R</span></button>` : ''}</div>`;
+  body += noteBox('line', l.id) + promptBox('line:' + l.id, 'Prompt sent to Omni', l.prompt || '');
+  return `<div class="card${focusId === l.id ? ' focus' : ''}" id="card-line-${esc(l.id)}" data-line="${esc(l.id)}"><div class="card-header"><div class="titles">
+    <div class="card-title"><span class="mono">${esc(l.id)}</span><span class="badge ${chip[1]}">${chip[0]}</span>${tags}</div><div class="card-subtitle">${sub}</div></div></div>
+    <div class="card-body tight">${body}</div></div>`;
+}
+
+// ---------------------------------------------------------------- the viewer (right)
+function selItem(){
+  if (!sel || !S) return null;
+  if (sel.stage === 'bframe' || sel.stage === 'bend' || sel.stage === 'bvideo') return B ? bSelItem() : null;
+  if (sel.stage === 'ref'){
+    const r = (S.references || []).find(x => x.key === sel.id); if (!r) return null;
+    return {title: r.flow_name, badges: `<span class="badge ${r.in_flow ? 'ok' : 'off'}">${r.in_flow ? 'in Flow' : 'not uploaded yet'}</span>`, kind: 'image', src: refFile(r.key), foot: `<p class="faint small">${esc(r.file)} · referenced in prompts as <code>@${esc(r.key)}</code></p>`};
+  }
+  if (sel.stage === 'avatar'){
+    const a = frameOf(sel.id); if (!a) return null;
+    const chip = STATE[a.stage.state] || [a.stage.state, 'off'];
+    if (a.file) return {title: a.name, badges: `<span class="badge ok">Approved</span>`, kind: 'image', src: frameFile(a.id), foot: '<p class="faint small">Your frame, used as given.</p>'};
+    const outs = a.outputs || [], o = outs.find(x => x.mediaId === sel.mid) || chosenFrame(a); if (!o) return null;
+    const m = S.marks[`avatar:${a.id}`] || {}, approved = m.mark === 'approve' && m.mediaId === o.mediaId;
+    const takes = outs.length > 1 ? `<div class="row">${outs.slice(-8).map(x => `<button class="btn xs ${x.mediaId === o.mediaId ? 'on' : ''}" data-sel="avatar" data-id="${esc(a.id)}" data-mid="${esc(x.mediaId)}">${esc(takeLabel(outs, x))}${m.mark === 'approve' && m.mediaId === x.mediaId ? ' ✓' : ''}</button>`).join('')}</div>` : '';
+    return {title: `${a.name} · ${takeLabel(outs, o)}`, badges: `<span class="badge ${chip[1]}">${chip[0]}</span>`, kind: 'image', src: media(o.mediaId), stage: 'avatar', id: a.id, mid: o.mediaId,
+      foot: takes + `<div class="row"><button class="btn sm ${approved ? 'on' : 'primary'}" data-act="approve" data-stage="avatar" data-id="${esc(a.id)}" data-mid="${esc(o.mediaId)}"><span class="ic sm">check</span>${approved ? 'Approved' : 'Approve this take'}</button>
+        <button class="btn sm" data-act="redo-open" data-key="avatar:${esc(a.id)}"><span class="ic sm">replay</span>Redo…</button></div>`};
+  }
+  const l = lineOf(sel.id); if (!l) return null;
+  const outs = l.outputs || [], o = outs.find(x => x.mediaId === sel.mid) || chosenTake(l); if (!o) return null;
+  const chip = STATE[l.stage.state] || [l.stage.state, 'off'], m = S.marks['line:' + l.id] || {}, approved = m.mark === 'approve' && m.mediaId === o.mediaId;
+  const takes = outs.length > 1 ? `<div class="row">${outs.map(x => { const w = x.checks ? worst(x.checks.flags) : null;
+    return `<button class="btn xs ${x.mediaId === o.mediaId ? 'on' : ''}" data-sel="line" data-id="${esc(l.id)}" data-mid="${esc(x.mediaId)}">${w !== null ? `<span class="dot ${w}"></span>` : ''}Take ${x.attempt}${m.mark === 'approve' && m.mediaId === x.mediaId ? ' ✓' : ''}</button>`; }).join('')}</div>` : '';
+  const said = `<div class="rv-said small"><span class="lead">${esc(l.lead)}</span> ${esc(l.text)}</div>`;
+  return {title: `${l.id} · take ${o.attempt}`, badges: `<span class="badge ${chip[1]}">${chip[0]}</span>`, kind: 'video', src: media(o.mediaId), poster: media(o.mediaId, true), stage: 'line', id: l.id, mid: o.mediaId,
+    foot: said + takes + flagsBlock(o) + `<div class="row"><button class="btn sm ${approved ? 'on' : 'primary'}" data-act="approve" data-stage="line" data-id="${esc(l.id)}" data-mid="${esc(o.mediaId)}"><span class="ic sm">check</span>${approved ? 'Approved' : 'Approve this take'} <span class="faint mono tiny">A</span></button>
+      <button class="btn sm" data-act="redo-open" data-key="line:${esc(l.id)}"><span class="ic sm">replay</span>Redo… <span class="faint mono tiny">R</span></button>
+      <span class="spacer"></span><span class="faint tiny">${l.end ? `frames ${esc(l.frame)} → ${esc(l.end)}` : `frame ${esc(l.frame)}`} · ${l.seconds} s</span></div>`};
+}
+function renderInspector(play){
+  const it = selItem();
+  if (!it){
+    $('#insp-title').textContent = 'Viewer'; $('#insp-badges').innerHTML = ''; $('#insp-foot').innerHTML = ''; $('#insp-foot').dataset.html = '';
+    if (shownSrc !== null){ $('#insp-stage').innerHTML = '<div class="empty">Click a take, a frame or a picture: it plays here, as large as the screen allows.</div>'; shownSrc = null; }
+    return;
+  }
+  $('#insp-title').textContent = it.title; $('#insp-badges').innerHTML = it.badges || '';
+  if (it.src !== shownSrc){
+    $('#insp-stage').innerHTML = it.kind === 'video'
+      ? `<video class="viewer-media" controls playsinline preload="metadata" ${it.poster ? `poster="${esc(it.poster)}"` : ''} src="${esc(it.src)}"></video>`
+      : `<img class="viewer-media" alt="${esc(it.title)}" src="${esc(it.src)}">`;
+    shownSrc = it.src;
+  }
+  const v = $('#insp-stage video');
+  if (play && v){ v.currentTime = 0; v.play().catch(() => {}); }
+  const foot = $('#insp-foot');
+  if (foot.dataset.html !== (it.foot || '')){ foot.innerHTML = it.foot || ''; foot.dataset.html = it.foot || ''; }
+}
+function select(stage, id, key, play){
+  sel = {stage, id, mid: key && key !== 'file' ? key : null, file: key === 'file' ? 'file' : null};
+  if (stage === 'line'){ focusId = id; if (key) picked[id] = key; }
+  if (stage === 'avatar' && key && key !== 'file') picked['AV-' + id] = key;
+  render(); renderInspector(play);
+}
+
+// ---------------------------------------------------------------- render: only cards whose data changed, never one in use
+const cardSig = l => JSON.stringify([l.stage, l.outputs, l.thinking, S.marks['line:' + l.id], picked[l.id], openNote['line:' + l.id], focusId === l.id,
+  (l.outputs || []).map(o => checkingOf(o.mediaId)), l.prompt, l.note, l.extra, l.move, l.end, l.waits, l.pace, S.pace_band]);
+const frameSig = a => JSON.stringify([a.stage, a.outputs, a.thinking, S.marks['avatar:' + a.id], picked['AV-' + a.id], openNote['avatar:' + a.id], a.prompt, a.note, a.flow_name, a.in_flow,
+  sel && sel.stage === 'avatar' && sel.id === a.id ? (sel.mid || sel.file) : null, mentionMap()[0]]);
+function inUse(el){ return !!el && el.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA'; }
+function swap(id, html){ const old = document.getElementById(id); if (!old || inUse(old)) return false; old.outerHTML = html; return true; }
+const boxInUse = box => [...box.children].some(inUse);
+
+function autoSelect(){
+  if (autoPicked || sel) return;
+  autoPicked = true;
+  const fr = (S.avatars || []).find(a => a.stage.state === 'generated' && (a.outputs || []).length);
+  if (fr){ sel = {stage: 'avatar', id: fr.id, mid: chosenFrame(fr) ? chosenFrame(fr).mediaId : null}; return; }
+  const ln = (S.lines || []).find(l => (l.stage.state === 'generated' || l.stage.state === 'stale') && (l.outputs || []).length);
+  if (ln){ sel = {stage: 'line', id: ln.id, mid: chosenTake(ln).mediaId}; focusId = ln.id; }
+}
+
+function render(){
+  if (!S) return;
+  document.querySelectorAll('#tabs [data-tab]').forEach(b => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', String(b.dataset.tab === tab)); });
+  if (tab === 'brolls'){ renderBrolls(); return; }
+  autoSelect();
+  const app = $('#app');
+  const secs = S.sections && S.sections.length ? S.sections : [...new Set(S.lines.map(l => l.section || ''))].map(id => ({id, name: ''}));
+  const secSig = JSON.stringify(secs);
+  if (built && secSig !== builtSecs && !boxInUse(app)) built = false;        // a section added or renamed in kit.py
+  if (!built){
+    builtSecs = secSig;
+    app.innerHTML = `<div class="page-header"><div class="titles"><h1 class="page-title" id="ptitle"></h1><p class="page-subtitle">Approve each frame and each take, or send it back with a note: Claude reads the notes, changes the kit and makes a new take. Click any take or picture to see it large in the viewer.</p></div>
+        <div class="page-actions"><div class="segmented" id="filters" role="group" aria-label="Show lines"></div></div></div>
+      <div class="row" id="counts"></div>
+      <div id="banner"></div><div id="dirbox"></div><div id="refbox"></div>
+      <section class="stack"><div class="row"><span class="ic">portrait</span><span class="card-title">${esc(L('frames_title', 'Frames'))}</span><span class="faint small">${esc(L('frames_sub', 'Lines start from these frames and wait until theirs is approved.'))}</span></div><div class="grid frames" id="frames"></div></section>`
+      + secs.map(s => `<section class="stack" id="sec-${esc(s.id)}"><div class="row"><span class="badge off mono">${esc(s.id)}</span><span class="card-title">${esc(s.name)}</span><span class="faint small" id="sc-${esc(s.id)}"></span></div><div class="stack" id="lines-${esc(s.id)}"></div></section>`).join('')
+      + `<p class="faint small">Keys: <span class="mono">J</span>/<span class="mono">K</span> next / previous line · <span class="mono">A</span> approve · <span class="mono">R</span> redo note · <span class="mono">Space</span> play / pause · <span class="mono">F</span> full screen · <span class="mono">1</span>-<span class="mono">9</span> pick a take · <span class="mono">Esc</span> leave a note</p>`;
+    built = true; sigs.dir = sigs.refs = null;
+  }
+  header();
+  $('#ptitle').textContent = `${S.title || SLUG} · ${L('avatar_title', 'avatar track')}`;
+  const w = S.words || {};
+  $('#banner').innerHTML = w.note ? `<div class="notice warn"><span class="ic">warning</span><div class="body small">${esc(w.note)}</div></div>` : '';
+  const dSig = JSON.stringify([S.direction, localGet('rv-dir-closed')]); if (sigs.dir !== dSig){ $('#dirbox').innerHTML = directionCard(); sigs.dir = dSig; }
+  const rSig = JSON.stringify([S.references, sel && sel.stage === 'ref' ? sel.id : null]); if (sigs.refs !== rSig){ $('#refbox').innerHTML = refsCard(); sigs.refs = rSig; }
+  const fr = $('#frames'), fids = (S.avatars || []).map(a => a.id).join(',');
+  if (fr.dataset.ids !== fids && !boxInUse(fr)){
+    fr.innerHTML = (S.avatars || []).map(frameCard).join(''); fr.dataset.ids = fids;
+    (S.avatars || []).forEach(a => sigs['AV:' + a.id] = frameSig(a));
+  } else {
+    for (const a of S.avatars || []){ const s = frameSig(a); if (sigs['AV:' + a.id] !== s && swap('card-avatar-' + a.id, frameCard(a))) sigs['AV:' + a.id] = s; }
+  }
+  const bySec = {};
+  for (const l of S.lines) (bySec[l.section || ''] = bySec[l.section || ''] || []).push(l);
+  for (const [sec, ls] of Object.entries(bySec)){
+    const box = document.getElementById('lines-' + sec); if (!box) continue;
+    const shown = ls.filter(visible);
+    document.getElementById('sc-' + sec).textContent = `${ls.filter(l => l.stage.state === 'approved').length}/${ls.length} approved`;
+    const want = shown.map(l => l.id).join(',');
+    if (box.dataset.ids !== want && !boxInUse(box)){
+      box.innerHTML = shown.map(lineCard).join(''); box.dataset.ids = want; shown.forEach(l => sigs[l.id] = cardSig(l));
+    } else {
+      for (const l of shown){ const s = cardSig(l); if (sigs[l.id] !== s && swap('card-line-' + l.id, lineCard(l))) sigs[l.id] = s; }
+    }
+    if (box.dataset.ids === want) box.closest('section').hidden = !shown.length;
+  }
+  renderInspector(false);
+}
+
+// ---------------------------------------------------------------- the B-rolls tab
+let bBuilt = false;
+const shotOf = id => ((B && B.shots) || []).find(s => s.id === id);
+const bMark = (kind, id) => (B && B.marks && B.marks[`${kind}:${id}`]) || {};
+const VSTATE = {complete:['Ready','ok'], queued:['Queued','accent'], preparing:['Queued','accent'], submitting:['Generating','accent'], submitted:['Generating','accent'],
+                generating:['Generating','accent'], reconciling:['Generating','accent'], blocked:['Waiting','warn'], failed:['Failed','bad'], canceled:['Not made','off'], '':['Not made','off'], missing:['Not made','off']};
+function bState(s){
+  if (s.kind === 'reuse') return ['Reuses ' + s.reuse, 'off'];
+  if (s.kind === 'user_clip') return ['Your clip', 'off'];
+  if (s.kind === 'avatar') return ['Avatar speaks', 'off'];
+  const fm = bMark('frame', s.id), vm = bMark('video', s.id), em = bMark('end', s.id);
+  if (fm.mark === 'redo' || vm.mark === 'redo' || em.mark === 'redo') return ['Redo', 'bad'];
+  // redone by Claude: stays with the redos until the user approves the new take (or sends another redo)
+  // (a frame redo, kind "frame", waits for the frame's approval - 2026-10-25)
+  const rm = bMark((s.redone && s.redone.kind) || 'video', s.id);
+  if (s.redone && s.redone.take && !(rm.mark === 'approve' && rm.mediaId === s.redone.take)) return ['Redone', 'accent'];
+  if (vm.mark === 'approve') return ['Approved', 'ok'];
+  if (s.video && s.video.picked) return ['To review', 'warn'];
+  if (s.frame && !s.frame.picked) return s.frame.status && VSTATE[s.frame.status] ? ['Frame ' + VSTATE[s.frame.status][0].toLowerCase(), VSTATE[s.frame.status][1]] : ['Not made', 'off'];
+  const v = VSTATE[(s.video && s.video.status) || ''] || VSTATE[''];
+  return ['Video ' + v[0].toLowerCase(), v[1]];
+}
+function bVisible(s){
+  const st = bState(s)[0];
+  return bFilter === 'all' || (bFilter === 'redo' && (st === 'Redo' || st === 'Redone')) || (bFilter === 'review' && st === 'To review') || (bFilter === 'approved' && st === 'Approved')
+    || (bFilter === 'progress' && /^(Frame|Video) /.test(st));
+}
+function bNoteBox(kind, id){
+  const key = `b${kind}:${id}`, m = bMark(kind, id);
+  if (!openNote[key] && m.mark !== 'redo') return '';
+  const val = key in drafts ? drafts[key] : (m.note || '');
+  return `<div class="field"><textarea class="textarea" rows="3" data-note="${esc(key)}" placeholder="What should change? Claude reads this and makes a new ${kind}.">${esc(val)}</textarea>
+    <div class="row"><button class="btn sm danger" data-act="bredo" data-kind="${kind}" data-id="${esc(id)}"><span class="ic sm">replay</span>Send redo</button>
+    <button class="btn sm quiet" data-act="bnote" data-kind="${kind}" data-id="${esc(id)}">Save note only</button></div></div>`;
+}
+function bTiles(kind, s, part){
+  const outs = part.takes || [], m = bMark(kind, s.id);
+  if (!outs.length) return '';
+  return `<div class="tile-grid mini">${outs.slice(-8).map((mid, i) => `<div class="tile ${isSel('b' + kind, s.id, mid) ? 'selected' : ''}" data-sel="b${kind}" data-id="${esc(s.id)}" data-mid="${esc(mid)}" role="button" aria-label="${kind} take ${i + 1}">
+    <img loading="lazy" alt="" src="${media(mid, true)}"><div class="tile-top"><span class="badge">${i + 1}${m.mark === 'approve' && m.mediaId === mid ? ' ✓' : ''}</span>${part.picked === mid ? '<span class="badge flow" title="Claude\'s pick">pick</span>' : ''}${kind === ((s.redone && s.redone.kind) || 'video') && s.redone && s.redone.take === mid ? '<span class="badge accent" title="The redone take">new</span>' : ''}</div></div>`).join('')}</div>`;
+}
+function bButtons(kind, s, part){
+  const m = bMark(kind, s.id), cur = (sel && sel.stage === 'b' + kind && sel.id === s.id && sel.mid) || part.picked;
+  const on = m.mark === 'approve' && m.mediaId === cur;
+  return `<div class="row">${cur ? `<button class="btn sm ${on ? 'on' : 'primary'}" data-act="bapprove" data-kind="${kind}" data-id="${esc(s.id)}" data-mid="${esc(cur)}"><span class="ic sm">check</span>${on ? 'Approved' : `Approve ${kind}`}</button>` : ''}${m.mark === 'approve' ? `<button class="btn sm quiet" data-act="bclear" data-kind="${kind}" data-id="${esc(s.id)}">Take back</button>` : ''}
+    <button class="btn sm ${m.mark === 'redo' ? 'danger' : ''}" data-act="redo-open" data-key="b${kind}:${esc(s.id)}"><span class="ic sm">replay</span>Redo ${kind}…</button></div>${bNoteBox(kind, s.id)}`;
+}
+function bCard(s){
+  const st = bState(s);
+  let body = `<p class="said">“${esc(s.words)}”</p><p class="small muted">${esc(s.idea || '')}</p>`;
+  if (s.note) body += plainNote('edit_note', esc(s.note));
+  if (s.redone && s.redone.take && bState(s)[0] === 'Redone') body += plainNote('replay', `<b>Redone</b>${s.redone.at ? ' ' + esc(clock(s.redone.at)) : ''}: ${esc(s.redone.note || '')} The new take has the <b>new</b> badge: approve it, or send another redo.`);
+  for (const kind of ['frame', 'end', 'video']){
+    const m = bMark(kind, s.id);
+    if (m.note && m.mark !== 'redo' && !openNote[`b${kind}:${s.id}`]) body += plainNote('chat', `Your ${kind} note: ${esc(m.note)}${m.answered ? `<br><span class="faint">${esc(m.answered)}</span>` : ''}`);
+  }
+  if (s.kind === 'reuse') body += plainNote('content_copy', `Uses the clip of <b>${esc(s.reuse)}</b> again, as the plan says.`);
+  else if (s.kind === 'user_clip') body += plainNote('videocam', 'Your own clip goes here: nothing is generated for this line.');
+  else if (s.kind === 'avatar') body += plainNote('record_voice_over', 'No b-roll: she speaks to camera on these words.');
+  else {
+    const f = s.frame || {}, v = s.video || {};
+    const fs = VSTATE[f.status || ''] || VSTATE[''];
+    body += `<div class="part"><div class="part-head"><span class="ic sm">image</span><span>Start frame · Nano Banana Pro · 9:16</span>${!f.picked ? `<span class="badge ${fs[1]}">${fs[0]}</span>` : ''}</div>
+      ${f.note ? `<p class="faint tiny">${esc(f.note)}</p>` : ''}${bTiles('frame', s, f)}${f.takes && f.takes.length ? bButtons('frame', s, f) : ''}${bPromptBox('bframe:' + s.id, 'Frame prompt', f.prompt || '')}</div>`;
+    if (s.end){ const e = s.end, es = VSTATE[e.status || ''] || VSTATE[''];
+      body += `<div class="part"><div class="part-head"><span class="ic sm">last_page</span><span>End frame · Nano Banana Pro · made from the picked start frame</span>${!(e.takes || []).length ? `<span class="badge ${es[1]}">${es[0]}</span>` : ''}</div>
+        ${bTiles('end', s, e)}${(e.takes || []).length ? bButtons('end', s, e) : ''}${bPromptBox('bend:' + s.id, 'End frame prompt', e.prompt || '')}</div>`; }
+    const vs = VSTATE[v.status || ''] || VSTATE[''];
+    body += `<div class="part"><div class="part-head"><span class="ic sm">movie</span><span>Video · Veo 3.1 Lite [Lower Priority] · 4 s</span>${!(v.takes || []).length ? `<span class="badge ${vs[1]}">${vs[0]}</span>` : ''}</div>
+      ${bTiles('video', s, v)}${(v.takes || []).length ? bButtons('video', s, v) : ''}${v.prompt ? bPromptBox('bvideo:' + s.id, 'Video prompt', v.prompt) : ''}</div>`;
+  }
+  return `<div class="card bshot" id="card-b-${esc(s.id)}" data-bshot="${esc(s.id)}"><div class="card-header"><div class="titles">
+    <div class="card-title"><span class="mono">${esc(s.id)}</span><span class="badge ${st[1]}">${esc(st[0])}</span></div>
+    <div class="card-subtitle"><span class="mono">${esc(s.line || '')}</span> · ${esc(s.time_label || '')}${s.seconds ? ` · ${Number(s.seconds).toFixed(1)} s` : ''}</div></div></div>
+    <div class="card-body tight">${body}</div></div>`;
+}
+const bSig = s => JSON.stringify([s, B.marks['frame:' + s.id], B.marks['end:' + s.id], B.marks['video:' + s.id], openNote['bframe:' + s.id], openNote['bend:' + s.id], openNote['bvideo:' + s.id],
+  sel && sel.id === s.id ? [sel.stage, sel.mid] : null, mentionMap()[0]]);
+function renderBrolls(){
+  const app = $('#app');
+  if (!B){ app.innerHTML = '<p class="muted">Loading the b-rolls…</p>'; bBuilt = false; return; }
+  const secs = B.sections || [];
+  if (!bBuilt){
+    app.innerHTML = `<div class="page-header"><div class="titles"><h1 class="page-title">${esc(S.title || SLUG)} · ${esc(L('brolls_title', 'b-rolls'))}</h1><p class="page-subtitle">${esc(L('brolls_sub', 'Every b-roll slot in script order: the words it plays under, the start frame and its prompt, then the video. Approve a take or send it back with a note: Claude reads the notes and makes a new one. Click any take to see it large.'))}</p></div>
+        <div class="page-actions"><div class="segmented" id="bfilters" role="group" aria-label="Show b-rolls"></div></div></div>
+      <div class="row" id="bcounts"></div>`
+      + secs.map(x => `<section class="stack" id="bsec-${esc(x.id)}"><div class="row"><span class="badge off mono">${esc(x.id)}</span><span class="card-title">${esc(x.name)}</span><span class="faint small" id="bsc-${esc(x.id)}"></span></div>
+        ${x.read ? `<p class="small muted" style="max-width:90ch">${esc(x.read)}</p>` : ''}<div class="grid bshots" id="bshots-${esc(x.id)}"></div></section>`).join('');
+    bBuilt = true;
+  }
+  const c = {}; (B.shots || []).forEach(s => { const k = s.kind !== 'made' ? 'Not generated' : bState(s)[0].replace(/^(Frame|Video) .*/, 'In progress'); c[k] = (c[k] || 0) + 1; });
+  $('#bcounts').innerHTML = Object.entries(c).map(([k, n]) => `<span class="badge ${k === 'Redo' ? 'bad' : k === 'Redone' ? 'accent' : k === 'Approved' ? 'ok' : k === 'To review' ? 'warn' : k === 'In progress' ? 'accent' : 'off'}">${n} ${esc(k.toLowerCase())}</span>`).join('')
+    + `<span class="faint tiny">updated ${esc(clock(B.updated))}</span>`;
+  const fl = [['all','All'],['review','To review'],['redo','Redo & redone'],['approved','Approved'],['progress','In progress']];
+  const fh = fl.map(([k, t]) => `<button class="btn sm ${bFilter === k ? 'on' : ''}" data-bf="${k}" aria-pressed="${bFilter === k}">${t}</button>`).join('');
+  if ($('#bfilters').dataset.html !== fh){ $('#bfilters').innerHTML = fh; $('#bfilters').dataset.html = fh; }
+  for (const x of secs){
+    const box = document.getElementById('bshots-' + x.id); if (!box) continue;
+    const all = (B.shots || []).filter(s => s.section === x.id), shown = all.filter(bVisible);
+    document.getElementById('bsc-' + x.id).textContent = `${all.filter(s => bState(s)[0] === 'Approved').length}/${all.length} approved`;
+    const want = shown.map(s => s.id).join(',');
+    if (box.dataset.ids !== want && !boxInUse(box)){
+      box.innerHTML = shown.map(bCard).join(''); box.dataset.ids = want; shown.forEach(s => sigs['B:' + s.id] = bSig(s));
+    } else {
+      for (const s of shown){ const g = bSig(s); if (sigs['B:' + s.id] !== g && swap('card-b-' + s.id, bCard(s))) sigs['B:' + s.id] = g; }
+    }
+    if (box.dataset.ids === want) box.closest('section').hidden = !shown.length;
+  }
+  renderInspector(false);
+}
+function bSelItem(){
+  const s = shotOf(sel.id); if (!s) return null;
+  const kind = sel.stage === 'bvideo' ? 'video' : sel.stage === 'bend' ? 'end' : 'frame', part = s[kind] || {}, mid = sel.mid || part.picked; if (!mid) return null;
+  const outs = part.takes || [], st = bState(s), m = bMark(kind, s.id), on = m.mark === 'approve' && m.mediaId === mid;
+  const takes = outs.length > 1 ? `<div class="row">${outs.slice(-8).map((x, i) => `<button class="btn xs ${x === mid ? 'on' : ''}" data-sel="b${kind}" data-id="${esc(s.id)}" data-mid="${esc(x)}">${kind} ${i + 1}${part.picked === x ? ' · pick' : ''}${m.mark === 'approve' && m.mediaId === x ? ' ✓' : ''}</button>`).join('')}</div>` : '';
+  return {title: `${s.id} · ${kind} ${outs.indexOf(mid) + 1}`, badges: `<span class="badge ${st[1]}">${esc(st[0])}</span>`, kind: kind === 'video' ? 'video' : 'image',
+    src: media(mid), poster: kind === 'video' ? media(mid, true) : '', stage: 'b' + kind, id: s.id, mid,
+    foot: `<div class="rv-said small">“${esc(s.words)}”</div>` + takes + `<div class="row"><button class="btn sm ${on ? 'on' : 'primary'}" data-act="bapprove" data-kind="${kind}" data-id="${esc(s.id)}" data-mid="${esc(mid)}"><span class="ic sm">check</span>${on ? 'Approved' : `Approve this ${kind}`} <span class="faint mono tiny">A</span></button>
+      <button class="btn sm" data-act="redo-open" data-key="b${kind}:${esc(s.id)}"><span class="ic sm">replay</span>Redo… <span class="faint mono tiny">R</span></button><span class="spacer"></span><span class="faint tiny">${esc(s.line || '')} · ${esc(s.time_label || '')}</span></div>`};
+}
+function bmark(kind, id, markv, note, mediaId){
+  chain = chain.then(async () => {
+    busy = true;
+    try {
+      const r = await fetch(`${API}/brolls/marks`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({kind, id, mark: markv, note, mediaId: mediaId || undefined})});
+      const d = await r.json();
+      if (!d.success) toast(typeof d.error === 'string' ? d.error : JSON.stringify(d.error), 'error');
+      else { delete drafts[`b${kind}:${id}`]; toast(markv === 'approve' ? `${id} ${kind} approved` : markv === 'redo' ? `${id} ${kind} sent back to Claude` : `${id}: saved`, 'success'); }
+    } catch (err) { toast('Not saved: ' + err.message, 'error'); }
+    finally { busy = false; await load(); }
+  });
+  return chain;
+}
+function setTab(t){
+  if (t === tab) return;
+  tab = t; built = false; bBuilt = false; sel = null; shownSrc = null; autoPicked = tab === 'brolls';
+  Object.keys(sigs).forEach(k => delete sigs[k]);
+  try { history.replaceState(null, '', t === 'brolls' ? '#brolls' : location.pathname); } catch (e) { /* the page works without it */ }
+  $('#app').innerHTML = '<p class="muted">Loading…</p>';
+  load();
+}
+
+// ---------------------------------------------------------------- actions
+function mark(stage, id, markv, note, mediaId){
+  chain = chain.then(async () => {                    // one after the other: a quick second click is kept, never dropped
+    busy = true;
+    try {
+      const r = await fetch(`${API}/marks`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({stage, id, mark: markv, note, mediaId: mediaId || undefined})});
+      const d = await r.json();
+      if (!d.success) toast(typeof d.error === 'string' ? d.error : JSON.stringify(d.error), 'error');
+      else { delete drafts[`${stage}:${id}`]; toast(markv === 'approve' ? `${id} approved` : markv === 'redo' ? `${id} sent back to Claude` : `${id}: note saved`, 'success'); }
+    } catch (err) { toast('Not saved: ' + err.message, 'error'); }
+    finally { busy = false; await load(); }
+  });
+  return chain;
+}
+function openRedo(key){
+  openNote[key] = !openNote[key]; render();
+  const ta = document.querySelector(`textarea[data-note="${CSS.escape(key)}"]`);
+  if (ta){ ta.closest('.card').scrollIntoView({block: 'center', behavior: 'smooth'}); ta.focus(); }
+}
+
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.note){ drafts[e.target.dataset.note] = e.target.value; lastTyped = Date.now(); } });
+document.addEventListener('click', e => {
+  const tile = e.target.closest('[data-sel]');
+  if (tile){ select(tile.dataset.sel, tile.dataset.id, tile.dataset.file ? 'file' : (tile.dataset.mid || ''), true); return; }
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  if (b.dataset.tab){ setTab(b.dataset.tab); return; }
+  if (b.dataset.bf){ bFilter = b.dataset.bf; document.querySelectorAll('[id^="bshots-"]').forEach(x => { delete x.dataset.ids; }); render(); return; }
+  if (b.dataset.f){ filter = b.dataset.f; document.querySelectorAll('[id^="lines-"]').forEach(x => { delete x.dataset.ids; }); render(); return; }
+  if (b.dataset.act && b.dataset.kind){
+    const kind = b.dataset.kind, id = b.dataset.id, key = `b${kind}:${id}`;
+    const ta = document.querySelector(`textarea[data-note="${CSS.escape(key)}"]`), note = ta ? ta.value.trim() : '';
+    if (b.dataset.act === 'bapprove'){ openNote[key] = false; bmark(kind, id, 'approve', null, b.dataset.mid); }
+    if (b.dataset.act === 'bclear') bmark(kind, id, '', null);
+    if (b.dataset.act === 'bredo'){ if (!note && !confirm('Send the redo without a note? A note tells Claude what to fix.')) return; openNote[key] = false; bmark(kind, id, 'redo', note); }
+    if (b.dataset.act === 'bnote'){ const cur = bMark(kind, id).mark || ''; openNote[key] = false; bmark(kind, id, cur, note, bMark(kind, id).mediaId); }
+    return;
+  }
+  if (b.dataset.dir){ localSet('rv-dir-closed', localGet('rv-dir-closed') === '1' ? '0' : '1'); render(); return; }
+  if (b.dataset.nav){ move(Number(b.dataset.nav)); return; }
+  if (b.dataset.full){ fullScreen(); return; }
+  const act = b.dataset.act; if (!act) return;
+  const card = b.closest('[data-line]'); if (card) focusId = card.dataset.line;
+  if (act === 'redo-open'){ openRedo(b.dataset.key); return; }
+  const stage = b.dataset.stage, id = b.dataset.id, key = `${stage}:${id}`;
+  const ta = document.querySelector(`textarea[data-note="${CSS.escape(key)}"]`), note = ta ? ta.value.trim() : '';
+  if (act === 'approve'){
+    const cur = S.marks[key] || {};
+    if (stage === 'avatar' && cur.mark === 'approve' && cur.mediaId && cur.mediaId !== b.dataset.mid){
+      const made = (S.lines || []).filter(l => (l.frame === id || l.end === id) && (l.outputs || []).length).length;
+      if (made && !confirm(`Approve this take of ${id} instead? The ${made} line(s) already made from the approved take will show "Old frame" and need new takes.`)) return;
+    }
+    openNote[key] = false; mark(stage, id, 'approve', null, b.dataset.mid);
+  }
+  if (act === 'unapprove'){
+    if (stage === 'avatar' && !confirm(`Take back the approval of ${id}? Lines wait for a frame until one of its takes is approved again.`)) return;
+    mark(stage, id, '', null);
+  }
+  if (act === 'redo'){
+    if (!note && !confirm('Send the redo without a note? A note tells Claude what to fix.')) return;
+    openNote[key] = false; mark(stage, id, 'redo', note);
+  }
+  if (act === 'note'){
+    const cur = shownMark(stateOf(stage, id));     // the mark the card SHOWS stays: a redo answered by a new take is not sent again by a note
+    openNote[key] = false; mark(stage, id, cur, note);
+  }
+});
+
+function fullScreen(){
+  const m = $('#insp-stage .viewer-media'); if (!m) return;
+  if (document.fullscreenElement) document.exitFullscreen(); else if (m.requestFullscreen) m.requestFullscreen().catch(() => {});
+}
+function move(d){
+  const ids = [...document.querySelectorAll('section:not([hidden]) [data-line]')].map(x => x.dataset.line); if (!ids.length) return;
+  const i = ids.indexOf(focusId); focusId = ids[i < 0 ? 0 : Math.min(ids.length - 1, Math.max(0, i + d))];
+  const l = lineOf(focusId), t = l && chosenTake(l);
+  if (t) select('line', focusId, t.mediaId, true); else { render(); }
+  const el = document.getElementById('card-line-' + focusId); if (el) el.scrollIntoView({block:'center', behavior:'smooth'});
+}
+document.addEventListener('keydown', e => {
+  if (e.target.matches('textarea, input')){ if (e.key === 'Escape'){ e.target.blur(); lastTyped = 0; } return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (Date.now() - lastTyped < 1500) return;          // still typing: these keys belong to a note, not to the page
+  const k = e.key.toLowerCase();
+  if (k === 'j'){ move(1); e.preventDefault(); return; }
+  if (k === 'k'){ move(-1); e.preventDefault(); return; }
+  if (k === 'f'){ fullScreen(); e.preventDefault(); return; }
+  if (k === ' '){ const v = $('#insp-stage video'); if (v){ v.paused ? v.play().catch(() => toast('This take cannot play yet.', 'warn')) : v.pause(); e.preventDefault(); } return; }
+  const it = selItem();
+  if (k === 'a' && it && it.stage){ const b = $('#insp-foot [data-act="approve"], #insp-foot [data-act="bapprove"]'); if (b && !b.disabled) b.click(); return; }
+  if (k === 'r' && it && it.stage){ openRedo(`${it.stage}:${it.id}`); e.preventDefault(); return; }
+  if (/^[1-9]$/.test(k)){
+    if (sel && sel.stage === 'line'){ const l = lineOf(sel.id), o = l && (l.outputs || [])[Number(k) - 1]; if (o) select('line', l.id, o.mediaId, true); }
+    else if (sel && sel.stage === 'avatar'){ const a = frameOf(sel.id), outs = a ? (a.outputs || []).slice(-8) : [], o = outs[Number(k) - 1]; if (o) select('avatar', a.id, o.mediaId, false); }
+  }
+});
+
+load();
+setInterval(() => { if (!document.hidden && !busy) load(); }, 3000);   // new takes, checks and Claude's thinking appear as they land
+})();
+</script>
+</body>
+</html>

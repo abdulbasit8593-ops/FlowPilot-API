@@ -1,0 +1,288 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Flow settings panel (2026-12-04)</title></head>
+<body>
+<!--
+  A stand-in for Google Flow's prompt-box settings, built from the live markup read on 2026-12-04
+  (Chrome 158). It is used by tests/unit/test_settings_panel_js.py to run app/engine/js/apply_settings.js
+  and app/engine/js/flow_state_scan.js offline.
+
+  What changed on 2026-12-04: in IMAGE mode the aspect ratio is no longer a flow-toggles group. It is a menu:
+    flow-aspect-ratio-menu > button.aspect-ratio-menu-trigger[aria-label="Aspect ratio: 9:16"]
+      (its .aspect-ratio-menu-trigger-label shows "9:16"; the settings summary shows the icon crop_9_16)
+    menu: .cdk-overlay-pane > .mat-mdc-menu-panel.aspect-ratio-menu-panel[role=menu]
+      > ... > flow-menu-item > button.mat-mdc-menu-item[role=menuitemradio][aria-checked]
+      with .label "9:16" and .caption "Stories" (14 ratios, 8:1 to 1:8).
+  VIDEO mode still has flow-toggles[aria-label="Aspect ratio"] with 16:9 and 9:16.
+  The nine newer ratios (4:5, 2:3, 3:2, 5:4, 21:9, 4:1, 1:4, 8:1, 1:8) exist only on Nano Banana 2.1: picking one
+  under Pro or 2 Lite switches the model to 2.1 and HIDES the model picker (read live 2026-12-05); the summary
+  still names the model ("🍌 Nano Banana 2.1 crop_portrait x1"). Picking one of the first five brings the picker back.
+  Nano Banana 2.1 also shows a "Thinking level" toggle group.
+
+  era "2026-12-10" (window.__fixture.set({era: "2026-12-10"}); read live in the test project f162faf7):
+  Flow added Nano Banana 3. The model menu lists Nano Banana Pro (with a .caption.danger-caption "Leaving Dec 22"
+  beside its .label), Nano Banana 2 Lite, Nano Banana 2.1 and Nano Banana 3, each label starting with "🍌 ".
+  The nine newer ratios now work on Nano Banana 2.1 AND Nano Banana 3: the model picker stays shown, under those
+  ratios the menu offers only those two, and picking one under Pro / 2 Lite switches the model to Nano Banana 3.
+  Nano Banana 3 shows the groups "Image resolution" (1k / 2k, 2k picked) and "Thinking level"; its cost is 0.
+  era "2026-12-11" (read live in the test project f162faf7; the image side is the 2026-12-10 one):
+  Flow retired Omni 1.1 Flash on 2026-12-05. The video model menu lists "Omni 1.2 Flash", "Veo 3.1 - Lite" and
+  "Veo 3.1 - Lite [Lower Priority]". Omni 1.2 has no "Video duration" toggles: its length is a slider
+    flow-duration-slider > .duration-slider-header > .duration-slider-title "Length" + .duration-slider-value "15 Sec"
+                         > mat-slider > input[type=range][aria-label="Length"] step 1, min 0, max 12 (0 = 3 s ... 12 = 15 s)
+  (a script sets it: the input's value, then its input and change events; the label follows), the same in Frames
+  and Ingredients, and Flow keeps Omni's own length apart from Veo's. Omni 1.2 also shows "Video resolution"
+  (360p / 720p); the Veo models show neither, and "Video duration" 4s / 6s / 8s. The closed summary reads
+  "Video · 720p · 12s <crop_9_16> x1". Cost at 720p x1: 3 credits a second up to 10 s, then 6 a second; 360p a third.
+  (The default era is the 2026-12-04/05 behaviour above, which the older tests check.)
+
+  The script below plays Flow's part: the settings trigger toggles the panel (a synthetic Escape does
+  nothing, like Flow's popover), toggles check one radio per group, the two menus open on their trigger
+  and close on an item click after a short exit animation, and the panel is drawn again after every
+  change (a stricter test than Angular, which keeps most elements).
+-->
+<div class="prompt-box-body single-row">
+  <div class="ProseMirror" contenteditable="true"></div>
+  <div class="bottom-controls single-row"><div class="submit-controls single-row">
+    <button aria-label="Settings trigger" class="mdc-button settings-trigger-button"><span class="mdc-button__label"><span settingstriggercontent class="settings-summary"></span></span></button>
+    <button aria-label="Start generation" class="mdc-button"></button>
+  </div></div>
+</div>
+<div class="cdk-overlay-container"></div>
+<script>
+(() => {
+  const S = {
+    era: "2026-12-04",              // "2026-12-10": Nano Banana 3 is in Flow; "2026-12-11": Omni 1.2 (see the top)
+    open: false, mode: "image", sub: "ingredients", res: "720p", secs: "4s", qty: "x2",
+    len: 15,                        // Omni 1.2's own length in seconds (its slider), kept apart from Veo's toggles
+    imgRes: "2k", thinking: "High", // the image groups' picks (Flow's defaults)
+    ratio: { image: "9:16", video: "9:16" },
+    model: { image: "Nano Banana Pro", video: "Omni 1.1 Flash" },
+    menus: {},                      // kind -> its overlay box while open
+  };
+  const IMAGE_RATIOS = [["8:1", "Wide banner"], ["4:1", "Panoramic"], ["21:9", "Cinematic"], ["16:9", "Widescreen"],
+    ["3:2", "Photo"], ["4:3", "TV"], ["5:4", "Print"], ["1:8", "Skyscraper"], ["1:4", "Tall banner"], ["9:16", "Stories"],
+    ["2:3", "Poster"], ["3:4", "Portrait"], ["4:5", "Social"], ["1:1", "Profile"]];
+  const MODELS = { image: ["Nano Banana Pro", "Nano Banana 2.1", "Nano Banana 2 Lite"],
+                   video: ["Omni 1.1 Flash", "Veo 3.1 - Lite [Lower Priority]", "Veo 3.1 - Fast"] };
+  const NB21_ONLY = new Set(["4:5", "2:3", "3:2", "5:4", "21:9", "4:1", "1:4", "8:1", "1:8"]);
+  const NB3 = "Nano Banana 3";
+  const OMNI12 = "Omni 1.2 Flash";
+  const isNow = () => S.era >= "2026-12-10";          // ISO dates compare as text
+  const isOmniEra = () => S.era >= "2026-12-11";
+  const videoModelsNow = () => isOmniEra() ? [OMNI12, "Veo 3.1 - Lite", "Veo 3.1 - Lite [Lower Priority]"] : MODELS.video;
+  const omni12 = () => isOmniEra() && S.model.video === OMNI12;
+  // Flow's panel at x1 (read live 2026-12-11): 720p 3 credits a second up to 10 s and 6 above; 360p a third
+  const omniCost = () => {
+    const [lo, hi] = S.res === "360p" ? [1, 2] : [3, 6];
+    return (lo * Math.min(S.len, 10) + hi * Math.max(S.len - 10, 0)) * Number(String(S.qty).replace(/\D/g, "") || 1);
+  };
+  const slider = () => `<flow-duration-slider><div class="duration-slider-section"><div class="duration-slider-header">` +
+    `<span class="duration-slider-title">Length</span><span class="duration-slider-value">${S.len} Sec</span></div>` +
+    `<mat-slider class="mat-mdc-slider mdc-slider duration-slider mat-primary"><input type="range" matsliderthumb="" ` +
+    `class="mdc-slider__input" aria-label="Length" aria-valuetext="${S.len - 3}" step="1" min="0" max="12" value="${S.len - 3}">` +
+    `<div class="mdc-slider__track"></div><mat-slider-visual-thumb class="mdc-slider__thumb mat-mdc-slider-visual-thumb">` +
+    `</mat-slider-visual-thumb></mat-slider></div></flow-duration-slider>`;
+  // 2026-12-10: Flow's own menu order; under a newer ratio only the two models that have it.
+  const imageModelsNow = () => !isNow() ? MODELS.image
+    : NB21_ONLY.has(S.ratio.image) ? ["Nano Banana 2.1", NB3]
+    : ["Nano Banana Pro", "Nano Banana 2 Lite", "Nano Banana 2.1", NB3];
+  const CAPTIONS = { "Nano Banana Pro": "Leaving Dec 22" };
+  // The summary's icon, as Flow shows it (only some ratios have their own icon).
+  const ICONS = { "16:9": "crop_16_9", "9:16": "crop_9_16", "3:2": "crop_3_2", "5:4": "crop_5_4", "1:1": "crop_square",
+    "4:3": "crop_landscape", "21:9": "crop_landscape", "4:1": "crop_landscape", "8:1": "crop_landscape",
+    "3:4": "crop_portrait", "4:5": "crop_portrait", "2:3": "crop_portrait", "1:4": "crop_portrait", "1:8": "crop_portrait" };
+  const icon = (r) => ICONS[r] || "crop_free";
+  const pickerShown = () => isNow() || !(S.mode === "image" && NB21_ONLY.has(S.ratio.image));
+  const container = () => document.querySelector(".cdk-overlay-container");
+
+  const toggles = (label, opts, picked) =>
+    `<flow-toggles aria-label="${label}"><mat-button-toggle-group class="mat-button-toggle-group toggle-group" role="radiogroup">` +
+    opts.map((o) => `<mat-button-toggle role="presentation" class="mat-button-toggle toggle flex-toggle${o === picked ? " mat-button-toggle-checked" : ""}">` +
+      `<button type="button" role="radio" class="mat-button-toggle-button" aria-checked="${o === picked}">` +
+      `<span class="mat-button-toggle-label-content"><span class="toggle-text">${o}</span></span></button></mat-button-toggle>`).join("") +
+    `</mat-button-toggle-group></flow-toggles>`;
+
+  const panelHtml = () => {
+    const m = S.mode;
+    let h = `<flow-prompt-box-settings class="settings-content-overlay"><div class="settings-content">` +
+      toggles("Mode", ["Image", "Video"], m === "image" ? "Image" : "Video");
+    if (m === "video") {
+      h += toggles("Video type", ["Frames", "Ingredients"], S.sub === "frames" ? "Frames" : "Ingredients");
+      h += toggles("Aspect ratio", ["16:9", "9:16"], S.ratio.video);
+    } else {
+      h += `<flow-aspect-ratio-menu><button type="button" flow-button matbutton class="mdc-button mat-mdc-button-base mat-mdc-menu-trigger aspect-ratio-menu-trigger" ` +
+        `aria-label="Aspect ratio: ${S.ratio.image}" aria-haspopup="menu" aria-expanded="${!!S.menus.ratio}"><span class="mdc-button__label">` +
+        `<span class="aspect-ratio-menu-trigger-content"><flow-aspect-ratio-icon><svg></svg></flow-aspect-ratio-icon>` +
+        `<span class="aspect-ratio-menu-trigger-label">${S.ratio.image}</span></span></span>` +
+        `<mat-icon role="img" aria-hidden="true">arrow_drop_down</mat-icon></button><mat-menu></mat-menu></flow-aspect-ratio-menu>` +
+        `<mat-divider role="separator"></mat-divider>`;
+    }
+    if (pickerShown()) {
+      h += `<button flow-button matbutton aria-label="Select model family" class="mdc-button mat-mdc-menu-trigger" aria-haspopup="menu" aria-expanded="${!!S.menus.model}">` +
+        `<span class="mdc-button__label"><span class="model-select-trigger-content"> ${m === "image" ? "🍌 " : ""}${S.model[m]} ` +
+        `<mat-icon role="img" aria-hidden="true">arrow_drop_down</mat-icon></span></span></button><mat-menu></mat-menu>`;
+    }
+    if (m === "image" && isNow() && S.model.image === NB3) {
+      h += toggles("Image resolution", ["1k", "2k"], S.imgRes);
+    }
+    if (m === "image" && (S.model.image === "Nano Banana 2.1" || (isNow() && S.model.image === NB3))) {
+      h += `<div class="settings-thinking-level-heading"> Thinking level </div>` +
+        toggles("Thinking level", ["Low", "Medium", "High"], S.thinking) + `<div class="settings-thinking-level-caption">Extra thorough</div>`;
+    }
+    if (m === "video") {
+      if (!isOmniEra() || omni12()) h += toggles("Video resolution", ["360p", "720p"], S.res);
+      if (omni12()) h += slider();
+      else h += toggles("Video duration", isOmniEra() ? ["4s", "6s", "8s"] : ["4s", "6s", "8s", "10s"], S.secs);
+    }
+    h += toggles("Output count", ["x1", "x2", "x3", "x4"], S.qty);
+    h += `<flow-credit-cost-label class="settings-credit-cost"><span class="credit-cost-label"><span>Generating will use ` +
+      `<a class="credit-cost-link">${m === "image" ? 0 : omni12() ? omniCost() : 14} credits</a></span></span></flow-credit-cost-label></div></flow-prompt-box-settings>`;
+    return h;
+  };
+
+  const render = () => {
+    const sum = document.querySelector(".settings-summary");
+    sum.innerHTML = S.mode === "image"
+      ? ` 🍌 ${S.model.image} <mat-icon role="img" aria-hidden="true">${icon(S.ratio.image)}</mat-icon> ${S.qty} `
+      : `Video · ${S.res} · ${omni12() ? S.len + "s" : S.secs} <mat-icon role="img" aria-hidden="true">${icon(S.ratio.video)}</mat-icon> ${S.qty}`;
+    const pane = document.getElementById("settings-pane");
+    if (pane) pane.innerHTML = panelHtml();
+  };
+
+  const openSettings = () => {
+    if (S.open) return;
+    S.open = true;
+    const box = document.createElement("div");
+    box.className = "cdk-overlay-popover cdk-overlay-connected-position-bounding-box";
+    box.id = "settings-box";
+    box.innerHTML = `<div id="settings-pane" class="cdk-overlay-pane"></div>`;
+    container().prepend(box);
+    render();
+  };
+  const closeSettings = () => {
+    S.open = false;
+    const b = document.getElementById("settings-box");
+    if (b) b.remove();
+  };
+
+  const openMenu = (kind) => {
+    const box = document.createElement("div");
+    box.className = "cdk-overlay-popover cdk-overlay-connected-position-bounding-box";
+    let content;
+    if (kind === "ratio") {
+      const item = ([r, cap]) => `<flow-menu-item class="${r === S.ratio.image ? "selected" : ""}">` +
+        `<button mat-menu-item class="mat-mdc-menu-item mat-focus-indicator mat-mdc-menu-trigger flow-internal-menu-item" ` +
+        `aria-checked="${r === S.ratio.image}" role="menuitemradio" tabindex="0" aria-expanded="false" data-ratio="${r}">` +
+        `<span class="mat-mdc-menu-item-text"><span class="content"><span aria-hidden="true" class="projected-icon">` +
+        `<flow-aspect-ratio-icon class="aspect-ratio-menu-icon"><svg></svg></flow-aspect-ratio-icon></span>` +
+        `<span class="item-text"><span class="label">${r}</span><span class="caption"> ${cap} </span></span></span></span>` +
+        `<div class="mat-ripple mat-mdc-menu-ripple"></div></button></flow-menu-item>`;
+      content = `<div role="menu" class="mat-mdc-menu-panel aspect-ratio-menu-panel flow-menu-panel"><div class="mat-mdc-menu-content">` +
+        `<div class="aspect-ratio-menu-content"><div class="aspect-ratio-menu-columns">` +
+        `<div class="aspect-ratio-menu-column">${IMAGE_RATIOS.slice(0, 7).map(item).join("")}</div>` +
+        `<div class="aspect-ratio-menu-column">${IMAGE_RATIOS.slice(7).map(item).join("")}</div>` +
+        `</div></div></div></div>`;
+    } else if (isNow() && S.mode === "image") {
+      // The live markup of 2026-12-10: the name in .label (with the family emoji), a note in .caption beside it.
+      content = `<div role="menu" class="mat-mdc-menu-panel flow-menu-panel"><div class="mat-mdc-menu-content">` +
+        imageModelsNow().map((n) => `<button mat-menu-item class="mat-mdc-menu-item mat-focus-indicator mat-mdc-menu-trigger ` +
+          `flow-internal-menu-item" role="menuitem" tabindex="0" aria-expanded="false" data-model="${n}">` +
+          `<span class="mat-mdc-menu-item-text"><span class="content"><span aria-hidden="true" class="projected-icon"></span>` +
+          `<span class="item-text"><span class="label">🍌 ${n}</span>` +
+          (CAPTIONS[n] ? `<span class="caption danger-caption"> ${CAPTIONS[n]} </span>` : "") +
+          `</span></span></span><div class="mat-ripple mat-mdc-menu-ripple"></div></button>`).join("") + `</div></div>`;
+    } else {
+      content = `<div role="menu" class="mat-mdc-menu-panel flow-menu-panel"><div class="mat-mdc-menu-content">` +
+        (S.mode === "video" ? videoModelsNow() : MODELS[S.mode]).map((n) => `<button mat-menu-item class="mat-mdc-menu-item" role="menuitem" data-model="${n}">` +
+          `<span class="mat-mdc-menu-item-text"><span class="label">${n}</span></span></button>`).join("") + `</div></div>`;
+    }
+    box.innerHTML = `<div class="cdk-overlay-pane">${content}</div>`;
+    container().appendChild(box);
+    S.menus[kind] = box;
+  };
+  // An item click or a second trigger click closes the menu; it stays in the page for its exit animation.
+  const closeMenu = (kind, ms) => {
+    const box = S.menus[kind];
+    delete S.menus[kind];
+    if (box) setTimeout(() => box.remove(), ms);
+  };
+
+  document.addEventListener("click", (ev) => {
+    const t = ev.target;
+    if (t.closest('button[aria-label="Settings trigger"]')) {
+      // dropRealClicks: right after a FlowPilot restart the hidden Flow window did not paint and Chrome dropped real
+      // mouse clicks, while clicks from inside the page (element.click()) still worked (2026-12-05).
+      if (S.dropRealClicks && ev.isTrusted) return;
+      if (S.open) closeSettings(); else openSettings();
+      return;
+    }
+    const radio = t.closest('flow-toggles button[role="radio"]');
+    if (radio) {
+      const group = radio.closest("flow-toggles").getAttribute("aria-label");
+      const val = radio.querySelector(".toggle-text").textContent.trim();
+      if (group === "Mode") S.mode = val.toLowerCase();
+      else if (group === "Video type") S.sub = val.toLowerCase();
+      else if (group === "Aspect ratio") S.ratio.video = val;
+      else if (group === "Video resolution") S.res = val;
+      else if (group === "Video duration") S.secs = val;
+      else if (group === "Output count") S.qty = val;
+      else if (group === "Image resolution") S.imgRes = val;
+      else if (group === "Thinking level") S.thinking = val;
+      render();
+      return;
+    }
+    if (t.closest("button.aspect-ratio-menu-trigger")) {
+      if (S.menus.ratio) closeMenu("ratio", 120); else openMenu("ratio");
+      render();
+      return;
+    }
+    if (t.closest('button[aria-label="Select model family"]')) {
+      if (S.menus.model) closeMenu("model", 120); else openMenu("model");
+      render();
+      return;
+    }
+    const ratioItem = t.closest('.aspect-ratio-menu-panel [role="menuitemradio"]');
+    if (ratioItem) {
+      S.ratio.image = ratioItem.dataset.ratio;
+      if (NB21_ONLY.has(S.ratio.image)) {
+        // Flow switches the model itself: to 2.1 on 2026-12-05, to Nano Banana 3 since 2026-12-10 (2.1 and 3 keep theirs)
+        if (!isNow()) S.model.image = "Nano Banana 2.1";
+        else if (!["Nano Banana 2.1", NB3].includes(S.model.image)) S.model.image = NB3;
+      }
+      closeMenu("ratio", 150);
+      render();
+      return;
+    }
+    const modelItem = t.closest("[data-model]");
+    if (modelItem) {
+      S.model[S.mode] = modelItem.dataset.model;
+      closeMenu("model", 150);
+      render();
+    }
+  });
+
+  // Omni 1.2's Length slider: the label follows the input while it moves; a change draws the panel again.
+  document.addEventListener("input", (ev) => {
+    const inp = ev.target.closest && ev.target.closest('flow-duration-slider input[type="range"]');
+    if (!inp) return;
+    S.len = Number(inp.value) + 3;                      // 0 = 3 s ... 12 = 15 s, as on Flow
+    const lbl = inp.closest("flow-duration-slider").querySelector(".duration-slider-value");
+    if (lbl) lbl.textContent = S.len + " Sec";
+  });
+  document.addEventListener("change", (ev) => {
+    if (ev.target.closest && ev.target.closest("flow-duration-slider")) render();
+  });
+
+  window.__fixture = {
+    state: () => JSON.parse(JSON.stringify({ ...S, menus: Object.keys(S.menus) })),
+    set: (patch) => { Object.assign(S, patch); render(); },
+    openSettings, closeSettings,
+    openOverlays: () => [...document.querySelectorAll(".cdk-overlay-pane")].length,
+    openMenus: () => document.querySelectorAll(".mat-mdc-menu-panel").length,
+  };
+  render();
+})();
+</script>
+</body>
+</html>

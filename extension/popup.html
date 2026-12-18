@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowPilot</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header class="hd">
+  <img class="logo" src="icons/icon32.png" alt="">
+  <h1>FlowPilot</h1>
+  <span class="cat">Extension</span>
+  <span class="grow"></span>
+  <span id="live" class="live" title="Connection"></span>
+</header>
+
+<main>
+  <section class="card" id="conn">
+    <div class="row big"><span id="connDot" class="dot"></span><b id="connText">Checking...</b></div>
+    <p id="connSub" class="muted small"></p>
+  </section>
+
+  <section class="card" id="cancelNote" hidden>
+    <p class="small"><b class="c-bad">You pressed Cancel on Chrome's yellow bar.</b> FlowPilot stopped controlling its
+      window. Press <b>Reconnect</b> to let it work again.</p>
+  </section>
+
+  <section class="tiles">
+    <div class="tile-s"><span class="tl">Data</span><span id="dataMode" class="tval">-</span><span id="dataSub" class="tsub"></span></div>
+    <div class="tile-s"><span class="tl">Google account</span><span id="acct" class="tval">-</span><span id="credits" class="tsub"></span></div>
+    <div class="tile-s"><span class="tl">FlowPilot window</span><span id="tabs" class="tval">-</span><span id="tabSub" class="tsub"></span></div>
+  </section>
+
+  <section class="actions">
+    <button class="btn primary" id="showFlow">Show the Flow window</button>
+    <button class="btn" id="openDash">Open the dashboard</button>
+    <button class="btn" id="openKits">Open the kits</button>
+  </section>
+  <section class="actions">
+    <button class="btn sm" id="reconnect">Reconnect</button>
+    <button class="btn sm" id="pause">Pause</button>
+    <button class="btn sm" id="panel">Open as side panel</button>
+  </section>
+
+  <p class="hint small">Keep the FlowPilot window open and not minimized. If Chrome shows a yellow bar
+    "FlowPilot started debugging this browser", leave it: that bar is how Chrome shows FlowPilot is working.</p>
+</main>
+<script src="popup.js"></script>
+</body>
+</html>
